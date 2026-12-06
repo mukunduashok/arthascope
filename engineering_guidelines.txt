@@ -1,0 +1,36 @@
+Follow SOLID, DRY, KISS, and Separation of Concerns principles.
+Follow modern Python best practices with strong typing, clean abstractions, and clear documentation where appropriate.
+Favor interfaces/protocols and dependency injection over tight coupling when they provide a concrete maintainability or testability benefit. Do not introduce interfaces or abstraction layers without a clear need.
+Prefer composition over inheritance where it improves maintainability.
+Keep modules cohesive, loosely coupled, and independently testable.
+Follow industry best practices for project structure, configuration, logging, error handling, validation, security, testing, and observability.
+Produce clean, readable, maintainable, and production-ready code without unnecessary complexity.
+Choose the simplest solution that satisfies the current requirements while remaining reasonably scalable and extensible.
+Use uv exclusively for dependency management. New dependencies must be added using:
+uv add <package>. Do not modify pyproject.toml manually or use pip, poetry, or conda.
+Do not introduce unnecessary performance regressions. Review time and space complexity, avoid redundant computations, repeated scans, N+1 patterns, unnecessary nested loops, and unnecessary object creation. Prefer vectorized operations, efficient data structures, and batch processing where applicable. Any meaningful increase in complexity must be justified by the requirements.
+Validate backward compatibility and identify potential regression risks introduced by the change.
+Explicitly review for OVER-ENGINEERING and accidental complexity.
+Check whether the PR introduces:
+- Abstractions, interfaces, protocols, factories, adapters, wrappers, or layers that are not currently needed.
+- Generic or configurable solutions for hypothetical future requirements that are not part of the current problem.
+- Excessive indirection that makes the execution flow harder to understand.
+- Premature extensibility or generalization.
+- New classes/modules when a small function or an existing abstraction would be sufficient.
+- Duplicate models, DTOs, configuration objects, or transformation layers without a clear boundary requirement.
+- Patterns used for the sake of following a pattern rather than solving a concrete problem.
+- Excessive dependency injection or interfaces when there is only one realistic implementation and no testing/boundary benefit.
+- Unnecessary configuration options, feature flags, callbacks, hooks, or extension points.
+- Reinvention of functionality already provided by Python, the standard library, or existing project dependencies.
+- Complexity that is disproportionate to the requirement or size of the change.
+For every suspected over-engineering issue:
+- Explain why the extra complexity is unnecessary for the current requirements.
+- Identify the concrete maintenance/readability/testing cost it introduces.
+- Suggest a simpler implementation.
+    - Do NOT recommend simplification if the abstraction has a clear current benefit, such as isolating an external dependency, enabling testing, enforcing an important architectural boundary, or supporting multiple actual implementations.
+
+Apply YAGNI (You Aren't Gonna Need It):
+    Do not justify additional architecture solely based on speculative future requirements. Extensibility should be driven by a realistic/current requirement or an established project pattern.
+14. Check proportionality:
+
+    The architectural complexity of the solution should be proportional to the complexity of the problem. If a substantially simpler implementation can satisfy the same requirements without materially harming maintainability, testability, performance, or known extensibility needs, flag the more complex approach.

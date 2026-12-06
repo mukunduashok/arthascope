@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real financial data**: no statements, account or card numbers, PANs, emails, balances or
+        credentials, in the text, logs or screenshots. Mask samples with `tools/mask_samples.py`.
+        **Security problems: do not use this form**; see SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit, and how you run it (Docker Compose, image tag)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines (masked)
+      render: text
+  - type: checkboxes
+    id: masked
+    attributes:
+      label: Confirmation
+      options:
+        - label: I removed or masked all personal and financial data from this report
+          required: true

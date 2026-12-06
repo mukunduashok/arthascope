@@ -1,0 +1,27 @@
+name: Feature request or new template
+description: An idea, or a bank / statement layout the app does not read yet
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real financial data.** For a new bank alert or statement layout, describe it and attach a
+        sample masked with `tools/mask_samples.py` (check it by eye first).
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Masked sample or description of the layout (if it is a parser)
+      render: text
+  - type: checkboxes
+    id: masked
+    attributes:
+      label: Confirmation
+      options:
+        - label: I removed or masked all personal and financial data from this request
+          required: true

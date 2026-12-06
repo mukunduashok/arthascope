@@ -1,0 +1,19 @@
+# Copy to ~/arthascope-private/mask_config.toml (outside any git repo) and fill in.
+# Every string below is replaced (case-insensitive) with a same-shape fake value.
+
+[secret]
+# Any long random text. Keeps fakes consistent across runs. Never share it.
+salt = "change-me"
+
+[identity]
+# Full names of you and family members / nominees (each word is also masked).
+names = ["Firstname Lastname"]
+emails = ["you@gmail.com", "you@company.com"]
+phones = ["9876543210"]
+# Address lines exactly as printed on statements, plus PIN code.
+addresses = ["12, Some Street, Some Area"]
+pincodes = ["600001"]
+# Dates of birth in the formats statements use.
+dob = ["01-Jan-1990", "01/01/1990"]
+# Anything else: employer, UAN, PRAN, folio numbers, account numbers, card last-4s, etc.
+other = []

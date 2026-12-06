@@ -1,0 +1,60 @@
+[project]
+name = "arthascope-backend"
+version = "0.1.0"
+description = "ArthaScope home server: data ingestion, analytics and AI agents"
+license = "MIT"
+authors = [{ name = "Ashok M B", email = "54803580+mukunduashok@users.noreply.github.com" }]
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "apscheduler>=3.11.3",
+    "casparser>=1.4.1",
+    "cryptography>=50.0.2",
+    "fastapi>=0.165.0",
+    "google-api-python-client>=2.202.0",
+    "google-auth-oauthlib>=1.5.0",
+    "httplib2>=0.32.1",
+    "openpyxl>=3.1.5",
+    "pdfplumber>=0.11.11",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.3",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.9",
+    "uvicorn[standard]>=0.55.0",
+    "webauthn>=3.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.2",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+# Alert templates are long regexes; splitting them hurts readability more than long lines do.
+"app/parsers/bank.py" = ["E501"]
+"app/domain/categorize.py" = ["E501"]
+"tests/test_bank_parser.py" = ["E501"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+exclude = ["migrations/"]
+# google-auth ships without type hints.
+untyped_calls_exclude = ["google"]

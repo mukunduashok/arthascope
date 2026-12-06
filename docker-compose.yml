@@ -1,0 +1,131 @@
+name: arthascope
+
+# Each service gets only the settings it uses (no env_file): the database admin password reaches `db` and
+# `migrate` only. The API and worker connect as the restricted role `arthascope_app`, created by `migrate`.
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 1g
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+  restart: unless-stopped
+
+x-backend: &backend
+  <<: *hardening
+  # Built here by default. To run a published image instead: ARTHASCOPE_IMAGE=ghcr.io/<owner>/arthascope and
+  # ARTHASCOPE_VERSION=<x.y.z> in .env, then `docker compose pull && docker compose up -d` (no --build).
+  image: ${ARTHASCOPE_IMAGE:-arthascope}:${ARTHASCOPE_VERSION:-latest}
+  volumes:
+    - backups:/backups  # dump requests, dumps and restore files, shared with `backup` and `restore`
+  build:
+    context: ./backend
+    additional_contexts:
+      frontend: ./frontend  # the dashboard UI, built into the image (see backend/Dockerfile)
+
+x-app-env: &app-env
+  ARTHASCOPE_DB_HOST: db
+  ARTHASCOPE_DB_USER: arthascope_app
+  ARTHASCOPE_DB_PASSWORD: ${ARTHASCOPE_APP_DB_PASSWORD:?set ARTHASCOPE_APP_DB_PASSWORD in .env}
+  ARTHASCOPE_ENCRYPTION_KEY: ${ARTHASCOPE_ENCRYPTION_KEY:?set ARTHASCOPE_ENCRYPTION_KEY in .env}
+  ARTHASCOPE_GOOGLE_CLIENT_ID: ${ARTHASCOPE_GOOGLE_CLIENT_ID:-}
+  ARTHASCOPE_GOOGLE_CLIENT_SECRET: ${ARTHASCOPE_GOOGLE_CLIENT_SECRET:-}
+  ARTHASCOPE_GOOGLE_REDIRECT_URI: ${ARTHASCOPE_GOOGLE_REDIRECT_URI:-}
+  ARTHASCOPE_ALLOWED_HOSTS: ${ARTHASCOPE_ALLOWED_HOSTS:-}
+  ARTHASCOPE_INITIAL_LOOKBACK_DAYS: ${ARTHASCOPE_INITIAL_LOOKBACK_DAYS:-}
+  ARTHASCOPE_SYNC_INTERVAL_MINUTES: ${ARTHASCOPE_SYNC_INTERVAL_MINUTES:-}
+  ARTHASCOPE_LOG_LEVEL: ${ARTHASCOPE_LOG_LEVEL:-}
+  ARTHASCOPE_ENABLE_DOCS: ${ARTHASCOPE_ENABLE_DOCS:-}
+
+services:
+  db:
+    image: pgvector/pgvector:pg19
+    environment:
+      POSTGRES_USER: arthascope
+      POSTGRES_DB: arthascope
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      # Postgres 18+ images keep data in a version-named subfolder (e.g. 19/docker), so mount the parent.
+      - pgdata:/var/lib/postgresql
+    # Local only: reachable from this machine (dev tools), never from the network.
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arthascope -d arthascope"]
+      interval: 5s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    # As the database owner: create the schema, then the restricted role the other services use.
+    command: ["sh", "-c", "alembic upgrade head && python -m app.db.roles"]
+    healthcheck: { disable: true }  # runs once and exits
+    environment:
+      ARTHASCOPE_DB_HOST: db
+      ARTHASCOPE_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      ARTHASCOPE_APP_DB_PASSWORD: ${ARTHASCOPE_APP_DB_PASSWORD:?set ARTHASCOPE_APP_DB_PASSWORD in .env}
+      ARTHASCOPE_ENCRYPTION_KEY: ${ARTHASCOPE_ENCRYPTION_KEY:?set ARTHASCOPE_ENCRYPTION_KEY in .env}
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Dumps the database for the Drive backup when the worker asks (tools/backup-sidecar.sh). The Postgres image is
+  # used because pg_dump must match the server's version.
+  backup:
+    <<: *hardening
+    image: pgvector/pgvector:pg19
+    user: "10001:999"  # the app user, so the worker can read what it writes
+    command: ["sh", "/backup-sidecar.sh"]
+    environment:
+      PGPASSWORD: ${ARTHASCOPE_APP_DB_PASSWORD:?set ARTHASCOPE_APP_DB_PASSWORD in .env}
+    volumes:
+      - backups:/backups
+      - ./tools/backup-sidecar.sh:/backup-sidecar.sh:ro
+    mem_limit: 512m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Applies a backup chosen on the first-run screen: `tools/restore-from-drive.sh` (not started by `up`).
+  restore:
+    <<: *hardening
+    image: pgvector/pgvector:pg19
+    profiles: [tools]
+    user: "10001:999"
+    command: ["sh", "/restore-apply.sh"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - backups:/backups
+      - ./tools/restore-apply.sh:/restore-apply.sh:ro
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    environment: *app-env
+    healthcheck:  # the scheduler touches a file every minute (app/core/heartbeat.py)
+      test: ["CMD", "python", "-m", "app.core.heartbeat"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  backups:
