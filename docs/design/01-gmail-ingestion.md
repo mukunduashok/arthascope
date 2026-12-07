@@ -89,7 +89,9 @@ mail that looks like a bank alert or a statement. Before a parser sees an email 
 - Gmail's own verdict must back it: the topmost `Authentication-Results` header, only if its server is
   `mx.google.com` (headers the sender wrote sit below it and are ignored), must show `dmarc=pass` for the From
   domain, or a passing DKIM (`header.d` / `header.i`) or SPF (`smtp.mailfrom`) result for the same or a parent /
-  sub domain. Checked on 2026-12-04 against about 130 real alerts and statements: all pass (`dmarc=pass`).
+  sub domain. The header is read as RFC 8601 tokens (nested comments, quoted strings and `\` escapes; a comment or
+  string that is not closed makes the whole header count as malformed), so text inside a comment or quoted value
+  can never start a new `dkim=pass` entry. Checked on 2026-12-04 against about 130 real alerts and statements: all pass (`dmarc=pass`).
 - Otherwise the email is recorded as **`unverified`** with `error_code` `SenderNotAuthenticated` or
   `UnexpectedSender` and is not parsed. It shows under `GET /api/gmail/emails?status=unverified` and in the source
   counts on the Data page; a genuine statement can be uploaded there instead (uploads come from the owner and are
@@ -100,7 +102,9 @@ mail that looks like a bank alert or a statement. Before a parser sees an email 
   (then it is killed) and at most 200 pages. Failures are recorded as `failed` with `PdfTooManyPages`,
   `PdfTimeout` or `PdfWorkerFailed`. This contains crashes, hangs and memory bombs in PDFium and the PDF
   libraries and keeps secrets out of their reach; it is not a full sandbox (the child is the same user in the same
-  container, so the container limits in `docker-compose.yml` still matter). Groww xlsx files (uploads only)
+  container, so the container limits in `docker-compose.yml` still matter). The child keeps the container's
+  network: cutting it off with `unshare` is refused by Docker's default seccomp profile (tried: `unshare(CLONE_NEWUSER |
+  CLONE_NEWNET)` returns EPERM), and loosening seccomp would weaken the container more than it helps. Groww xlsx files (uploads only)
   are refused if they would unpack to over 200 MB.
 
 ## 7. Data model (Postgres)

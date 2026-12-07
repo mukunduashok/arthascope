@@ -190,7 +190,8 @@ def _bond(s: Session, isin: str, name: str) -> Instrument:
     inst = resolve.instrument(
         s, isin=isin, amfi_code=None, kind=InstrumentKind.BOND, name=name, asset_class=AssetClass.DEBT
     )
-    assert inst is not None
+    if inst is None:
+        raise ValueError("Wint bond without an ISIN")
     return inst
 
 

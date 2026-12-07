@@ -104,6 +104,17 @@ def test_fetched_email_from_gmail_raw_message() -> None:
         ),
         ("mx.google.com; dmarc=pass header.from=evil.test", "SenderNotAuthenticated"),
         ("", "SenderNotAuthenticated"),
+        # Parsed as RFC 8601 tokens: a quoted value or a nested comment cannot start a new entry.
+        (
+            'mx.google.com; dkim=fail header.i="@x.test; dkim=pass header.i=@bank.test"',
+            "SenderNotAuthenticated",
+        ),
+        (
+            "mx.google.com; dkim=fail (a (b); dkim=pass header.i=@bank.test) header.i=@x.test",
+            "SenderNotAuthenticated",
+        ),
+        ("mx.google.com; dkim=fail (open; dkim=pass header.i=@bank.test", "SenderNotAuthenticated"),
+        ('mx.google.com; dkim=pass header.i="@bank.test"', None),
     ],
 )
 def test_sender_needs_a_passing_result_that_matches_the_from_domain(

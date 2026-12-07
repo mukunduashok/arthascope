@@ -38,7 +38,8 @@ class FetchedEmail:
         """Build from a Gmail API `messages.get(format="raw")` response."""
         raw = base64.urlsafe_b64decode(message["raw"])
         mime = email.message_from_bytes(raw, policy=policy.default)
-        assert isinstance(mime, EmailMessage)
+        if not isinstance(mime, EmailMessage):
+            raise ValueError("The raw message is not an email message")
         text = html = ""
         attachments: list[Attachment] = []
         for part in mime.walk():

@@ -377,27 +377,33 @@ def net_worth(session: Session, as_of: date, *, owner_id: int | None = None) -> 
 def save_valuation(session: Session, as_of: date, *, rows: list[Position] | None = None) -> int:
     """Store the day's positions (`rows`, or computed now), replacing an earlier run for the same day.
     Does not commit. Concurrent writers take turns (advisory lock)."""
-    xact_lock(session, locks.VALUATIONS)
     if rows is None:
         rows = positions(session, as_of)
-    session.execute(delete(Valuation).where(Valuation.as_of == as_of))
-    if rows:
-        session.execute(
-            insert(Valuation).values(
-                [
-                    {
-                        "as_of": as_of,
-                        "account_id": p.account_id,
-                        "instrument_id": p.instrument_id,
-                        "units": p.units,
-                        "price": p.price,
-                        "value": p.value,
-                    }
-                    for p in rows
-                ]
-            )
-        )
+    _store_valuations(session, {as_of: rows})
     return len(rows)
+
+
+_INSERT_CHUNK = 2000  # rows per INSERT, well under PostgreSQL's limit of bind parameters
+
+
+def _store_valuations(session: Session, by_day: dict[date, list[Position]]) -> None:
+    """Replace the stored days with `by_day`: one DELETE and a few multi-row INSERTs, however many days."""
+    xact_lock(session, locks.VALUATIONS)
+    session.execute(delete(Valuation).where(Valuation.as_of.in_(by_day)))
+    rows = [
+        {
+            "as_of": day,
+            "account_id": p.account_id,
+            "instrument_id": p.instrument_id,
+            "units": p.units,
+            "price": p.price,
+            "value": p.value,
+        }
+        for day, positions_ in by_day.items()
+        for p in positions_
+    ]
+    for start in range(0, len(rows), _INSERT_CHUNK):
+        session.execute(insert(Valuation).values(rows[start : start + _INSERT_CHUNK]))
 
 
 def first_data_day(session: Session) -> date | None:
@@ -440,6 +446,5 @@ def rebuild_history(session: Session, until: date, *, only_missing: bool = True)
     days = sorted(weekly - stored if only_missing else weekly | stored)
     if not days:
         return 0
-    for day, rows in positions_for(session, days).items():
-        save_valuation(session, day, rows=rows)
+    _store_valuations(session, positions_for(session, days))
     return len(days)

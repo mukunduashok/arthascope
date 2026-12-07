@@ -173,7 +173,8 @@ def callback(
     except OAuthStateError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
     if purpose == "backup":
-        assert creds.refresh_token is not None  # the flow is offline: exchange_code insists on one
+        if creds.refresh_token is None:  # exchange_code already refuses this for an offline flow
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Google did not return a refresh token.")
         state.save_connection(session, cipher, email, creds.refresh_token)
         state.save_status(session, state.Status())
         session.commit()
