@@ -26,7 +26,8 @@ def ensure_app_role(conn: Connection, password: str, *, role_name: str = APP_ROL
             "password": password,
         },
     )
-    assert statement
+    if not statement:
+        raise RuntimeError(f"The database built no {verb} ROLE statement")
     conn.exec_driver_sql(statement.replace("%", "%%"))
     role = conn.scalar(text("SELECT quote_ident(:name)"), {"name": role_name})
     database = conn.scalar(text("SELECT quote_ident(current_database())"))

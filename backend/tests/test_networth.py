@@ -285,6 +285,16 @@ def test_rebuild_history_adds_mondays_since_the_first_statement(session: Session
     assert days[0] == date(2026, 11, 2) and len(days) == 6
 
 
+def test_rebuild_history_writes_in_chunks(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    setup_portfolio(session)
+    monkeypatch.setattr(networth, "_INSERT_CHUNK", 3)  # several INSERTs instead of one
+    assert networth.rebuild_history(session, DAY) == 5
+    expected = networth.positions_for(session, [date(2026, 11, 2), DAY])
+    for day, rows in expected.items():
+        assert session.query(Valuation).filter_by(as_of=day).count() == len(rows)
+    assert session.query(Valuation).count() > 3
+
+
 def test_fund_classification() -> None:
     from app.domain.classify import fund
 

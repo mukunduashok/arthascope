@@ -78,3 +78,19 @@ jobs:
         with:
           node-version: 22
       - run: cd frontend && npm ci --no-audit --no-fund && npm audit --omit=dev
+
+  compose:
+    # docker-compose.yml must run on its own (published images, no build, no host mounts: a release attaches it);
+    # with docker-compose.override.yml (the default in a clone) it must also be valid, and the helper image builds.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: x
+      ARTHASCOPE_APP_DB_PASSWORD: x
+      ARTHASCOPE_ENCRYPTION_KEY: x
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker compose config --quiet
+      - run: docker compose -f docker-compose.yml config --quiet
+      - run: "! grep -E '^\\s+build:|\\./tools|\\./backend' docker-compose.yml"
+      - run: docker build -t arthascope-tools:ci tools

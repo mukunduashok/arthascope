@@ -15,15 +15,12 @@ x-hardening: &hardening
 
 x-backend: &backend
   <<: *hardening
-  # Built here by default. To run a published image instead: ARTHASCOPE_IMAGE=ghcr.io/<owner>/arthascope and
-  # ARTHASCOPE_VERSION=<x.y.z> in .env, then `docker compose pull && docker compose up -d` (no --build).
-  image: ${ARTHASCOPE_IMAGE:-arthascope}:${ARTHASCOPE_VERSION:-latest}
+  # This file runs published images only, so it works on its own (a release attaches it): download it, write `.env`,
+  # `docker compose up -d`. ARTHASCOPE_VERSION=<x.y.z> in `.env` pins a release (default: the latest). In a clone,
+  # docker-compose.override.yml (picked up automatically) builds the images from the source instead.
+  image: ghcr.io/mukunduashok/arthascope:${ARTHASCOPE_VERSION:-latest}
   volumes:
     - backups:/backups  # dump requests, dumps and restore files, shared with `backup` and `restore`
-  build:
-    context: ./backend
-    additional_contexts:
-      frontend: ./frontend  # the dashboard UI, built into the image (see backend/Dockerfile)
 
 x-app-env: &app-env
   ARTHASCOPE_DB_HOST: db
@@ -49,9 +46,6 @@ services:
     volumes:
       # Postgres 18+ images keep data in a version-named subfolder (e.g. 19/docker), so mount the parent.
       - pgdata:/var/lib/postgresql
-    # Local only: reachable from this machine (dev tools), never from the network.
-    ports:
-      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U arthascope -d arthascope"]
       interval: 5s
@@ -73,34 +67,32 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-  # Dumps the database for the Drive backup when the worker asks (tools/backup-sidecar.sh). The Postgres image is
-  # used because pg_dump must match the server's version.
+  # Dumps the database for the Drive backup when the worker asks (tools/backup-sidecar.sh). The tools image is the
+  # Postgres image plus the scripts, because pg_dump must match the server's version (tools/Dockerfile).
   backup:
     <<: *hardening
-    image: pgvector/pgvector:pg19
+    image: ghcr.io/mukunduashok/arthascope-tools:${ARTHASCOPE_VERSION:-latest}
     user: "10001:999"  # the app user, so the worker can read what it writes
-    command: ["sh", "/backup-sidecar.sh"]
+    command: ["sh", "/opt/arthascope/backup-sidecar.sh"]
     environment:
       PGPASSWORD: ${ARTHASCOPE_APP_DB_PASSWORD:?set ARTHASCOPE_APP_DB_PASSWORD in .env}
     volumes:
       - backups:/backups
-      - ./tools/backup-sidecar.sh:/backup-sidecar.sh:ro
     mem_limit: 512m
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # Applies a backup chosen on the first-run screen: `tools/restore-from-drive.sh` (not started by `up`).
+  # Applies a backup chosen on the first-run screen (not started by `up`); see "Restoring" in the README.
   restore:
     <<: *hardening
-    image: pgvector/pgvector:pg19
+    image: ghcr.io/mukunduashok/arthascope-tools:${ARTHASCOPE_VERSION:-latest}
     profiles: [tools]
     user: "10001:999"
-    command: ["sh", "/restore-apply.sh"]
+    command: ["sh", "/opt/arthascope/restore-apply.sh"]
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - backups:/backups
-      - ./tools/restore-apply.sh:/restore-apply.sh:ro
     restart: "no"
     depends_on:
       db: { condition: service_healthy }

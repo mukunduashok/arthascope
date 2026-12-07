@@ -58,8 +58,20 @@ Personal finance + investments assistant. Runs on a home server; data stays on y
 Tagging a release (`v1.2.3`) runs [.github/workflows/release.yml](.github/workflows/release.yml): it builds the image
 for amd64 and arm64, fails on fixable HIGH / CRITICAL vulnerabilities (Trivy), and publishes
 `ghcr.io/<owner>/arthascope:1.2.3`, `:1.2` and `:latest` with an SBOM and provenance, using the workflow's own
-token. To run a published image, put `ARTHASCOPE_IMAGE=ghcr.io/<owner>/arthascope` and `ARTHASCOPE_VERSION=1.2.3` in
-`.env`, then `docker compose pull && docker compose up -d`. To build it yourself without compose, the UI is a second
+token. It does the same for `ghcr.io/<owner>/arthascope-tools` (the Postgres image plus the backup and restore
+scripts, [tools/Dockerfile](tools/Dockerfile)) and attaches `docker-compose.yml`, pinned to that version, to the GitHub
+release. The compose file in the repository is that file: it only names published images (no `build:`, no host mounts).
+
+**Running a release without a clone:** in an empty folder download `docker-compose.yml` from the release page, create
+`.env` next to it (the table above; generate the key with
+`docker run --rm ghcr.io/<owner>/arthascope:1.2.3 python -c "from app.core.crypto import generate_key; print(generate_key())"`),
+then `docker compose up -d`. To upgrade, download the newer release's file and run `docker compose up -d`. Restoring
+from Drive without a clone: see below.
+
+**From a clone**, [docker-compose.override.yml](docker-compose.override.yml) (merged automatically) builds both images
+from the source and publishes the database port on `127.0.0.1`, so `docker compose up -d --build` works as before. To run
+the published images from a clone instead, use `docker compose -f docker-compose.yml up -d` (set
+`ARTHASCOPE_VERSION=1.2.3` in `.env` to pin one). To build the app image yourself without compose, the UI is a second
 build context:
 
 ```bash
@@ -80,7 +92,18 @@ value. The page also shows the last backup and warns when none succeeded for 2 d
 **Restoring on a new or wiped install** (only needed if the data is lost: a container crash alone does not lose it):
 put the same `.env` in place (same `ARTHASCOPE_ENCRYPTION_KEY` and the **same Google client id and secret**), run
 `docker compose up -d`, open the dashboard and choose *Restore from Google Drive* on the first screen. Sign in to
-Google, pick a backup, then run `tools/restore-from-drive.sh` as the screen says. Your old PIN works again; reconnect
+Google, pick a backup, then run `tools/restore-from-drive.sh` as the screen says. Without a clone, run the same steps
+by hand in the folder with `docker-compose.yml` and `.env`:
+
+```bash
+docker compose stop api worker backup
+docker compose --profile tools run --rm restore
+docker compose run --rm migrate
+docker compose up -d
+```
+
+The `restore` step refuses to run unless the file is a plain dump written by the app and the database has no PIN yet.
+Your old PIN works again; reconnect
 Gmail if the Data page asks. Skipping the offer and setting a PIN starts empty.
 
 **Manual encrypted backups** (independent of Drive):

@@ -94,7 +94,8 @@ class GoogleDriveStore:
             self.delete(item["id"])
             raise ValueError("Drive stored a different file than the one uploaded")
         backup = _backup_from(item)
-        assert backup is not None
+        if backup is None:
+            raise ValueError("Drive returned a backup with an unexpected name")
         return backup
 
     def download(self, backup_id: str) -> bytes:

@@ -5,7 +5,8 @@ Short version of the commands; rules for code are in [AGENTS.md](../AGENTS.md) a
 
 ## Run
 
-`docker compose up -d --build` from the repo root starts `db` (Postgres 19 + pgvector), `migrate` (runs
+`docker compose up -d --build` from the repo root (it also reads `docker-compose.override.yml`, which builds the images
+from the source instead of pulling the published ones; `docker compose -f docker-compose.yml …` skips it) starts `db` (Postgres 19 + pgvector), `migrate` (runs
 `alembic upgrade head` and `python -m app.db.roles` as the database owner, then exits), `api` (port 8000, serves the built dashboard) and `worker` (Gmail sync every
 30 minutes, prices at 21:30 IST). `.env` (user-owned, mode 600, never printed or committed) holds the passwords and
 Google credentials; see the [README](../README.md#run-with-docker-compose) for the variables. Compose reads it only
@@ -25,15 +26,21 @@ connected account's first sync), `SYNC_INTERVAL_MINUTES` (30), `LOG_LEVEL`, `ENA
 ## Releasing
 
 Push a tag `vX.Y.Z`: `.github/workflows/release.yml` builds amd64 + arm64, scans (fails on fixable HIGH / CRITICAL),
-and pushes `ghcr.io/<owner>/<repo>:X.Y.Z`, `:X.Y`, `:latest` with SBOM and provenance. The first run needs the
-repository's Actions to have write access to packages; make the package public once to let others pull it. Base
-images in `backend/Dockerfile` are pinned by digest; Dependabot raises the updates.
+and pushes `ghcr.io/<owner>/<repo>:X.Y.Z`, `:X.Y`, `:latest` with SBOM and provenance, and the same for
+`<repo>-tools` (built from `tools/`). A last job creates the GitHub release with `docker-compose.yml` attached, its
+default `ARTHASCOPE_VERSION` replaced by the tag. The first run needs the repository's Actions to have write access
+to packages; make both packages public once to let others pull them. Base images in `backend/Dockerfile` and
+`tools/Dockerfile` are pinned by digest; Dependabot raises the updates. Try a release with a prerelease tag first
+(`v0.1.1-rc1`: no `latest`, marked as a prerelease).
 
 ## Drive backup
 
 Design 12. `docker compose` starts a `backup` service (the Postgres image, for a matching `pg_dump`) that dumps when the
 worker asks; the worker encrypts, uploads, verifies and prunes (`backup/job.py`). `restore` is a one-off service
-(`profile tools`) driven by `tools/restore-from-drive.sh`. Needs the Drive API enabled and `…/api/backup/callback`
+(`profile tools`) driven by `tools/restore-from-drive.sh`. Both run the tools image (`tools/Dockerfile`: the Postgres image
+plus `backup-sidecar.sh` and `restore-apply.sh`), so a release needs no files beside `docker-compose.yml`; after
+editing a script rebuild it with `docker compose up -d --build backup`. CI checks that `docker-compose.yml` alone is valid
+and has no `build:` or host mounts. Needs the Drive API enabled and `…/api/backup/callback`
 registered as a redirect URI. Test with a fake Drive (`tests/test_drive_backup.py`); real Google needs a browser sign-in.
 
 ## Backup and restore

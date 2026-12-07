@@ -17,8 +17,9 @@ retried the next day.
 ## Valuation (`app/analytics/networth.py`)
 
 All inputs (snapshots, transactions, prices, balances) are loaded once (`positions_for`), then any number of
-dates are valued in memory; `positions(..., account_ids=…)` loads only the given accounts. The rules below
-are applied per date.
+dates are valued in memory; `positions(..., account_ids=…)` loads only the given accounts. A history rebuild
+(`rebuild_history`) values all missing weeks from one load and stores them with one DELETE and chunked multi-row
+INSERTs. The rules below are applied per date.
 
 For each (account, instrument):
 1. Units = latest statement snapshot on/before the date + units of transactions after it

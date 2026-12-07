@@ -87,7 +87,8 @@ class OAuthService:
         url, _ = flow.authorization_url(
             access_type="offline" if offline else "online", prompt="consent select_account", **extra
         )
-        assert flow.code_verifier is not None
+        if flow.code_verifier is None:
+            raise RuntimeError("The Google flow created no PKCE code verifier")
         self._pending[state] = _PendingLogin(
             flow.code_verifier, time.monotonic() + STATE_TTL_SECONDS, purpose, scopes, redirect_uri, offline
         )
