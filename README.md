@@ -23,7 +23,7 @@ Personal finance + investments assistant. Runs on a home server; data stays on y
    |---|---|
    | `POSTGRES_PASSWORD` | Any strong password: the database owner, used only by `db` and `migrate` |
    | `ARTHASCOPE_APP_DB_PASSWORD` | Another strong password, for the restricted database role (`arthascope_app`) that the API and worker connect as. `migrate` creates the role and sets this password on every start. |
-   | `ARTHASCOPE_ENCRYPTION_KEY` | Generate once: `cd backend && uv run python -c "from app.core.crypto import generate_key; print(generate_key())"`. Keep a safe copy — losing it means reconnecting Gmail and re-entering PDF passwords. |
+   | `ARTHASCOPE_ENCRYPTION_KEY` | Generate once: `make key` (without a clone, see Images below). Keep a safe copy — losing it means reconnecting Gmail and re-entering PDF passwords. |
    | `ARTHASCOPE_GOOGLE_CLIENT_ID` / `ARTHASCOPE_GOOGLE_CLIENT_SECRET` | Google Cloud → APIs & Services → Credentials → OAuth client ID (Web application) |
    | `ARTHASCOPE_GOOGLE_REDIRECT_URI` | `http://localhost:8000/api/gmail/callback` (must match the OAuth client exactly) |
    | `ARTHASCOPE_ALLOWED_HOSTS` | Optional. Other host names you open the dashboard by (comma-separated); requests with an unknown `Host` header are refused. `localhost` and the redirect URI's host are always allowed. |
@@ -36,7 +36,7 @@ Personal finance + investments assistant. Runs on a home server; data stays on y
 
 2. Google Cloud setup (once): enable the **Gmail API**; OAuth consent screen → add scope
    `gmail.readonly`, add yourself as a test user (Testing mode: reconnect every 7 days).
-3. `docker compose up -d --build`
+3. `make dev` (`docker compose up -d --build`; `make help` lists every task)
 4. Open the dashboard at <http://localhost:8000> → **Data** → **Connect**, and approve (or open
    <http://localhost:8000/api/gmail/connect> directly). Repeat to add more Gmail accounts
    (Google asks which account to use). Sync runs at start and every 30 minutes; a new account
@@ -55,7 +55,8 @@ Personal finance + investments assistant. Runs on a home server; data stays on y
 
 ## Images
 
-Tagging a release (`v1.2.3`) runs [.github/workflows/release.yml](.github/workflows/release.yml): it builds the image
+`make release VERSION=1.2.3` tags `v1.2.3` on an up-to-date `main` and pushes the tag, which runs
+[.github/workflows/release.yml](.github/workflows/release.yml): it builds the image
 for amd64 and arm64, fails on fixable HIGH / CRITICAL vulnerabilities (Trivy), and publishes
 `ghcr.io/<owner>/arthascope:1.2.3`, `:1.2` and `:latest` with an SBOM and provenance, using the workflow's own
 token. It does the same for `ghcr.io/<owner>/arthascope-tools` (the Postgres image plus the backup and restore
@@ -69,7 +70,7 @@ then `docker compose up -d`. To upgrade, download the newer release's file and r
 from Drive without a clone: see below.
 
 **From a clone**, [docker-compose.override.yml](docker-compose.override.yml) (merged automatically) builds both images
-from the source and publishes the database port on `127.0.0.1`, so `docker compose up -d --build` works as before. To run
+from the source and publishes the database port on `127.0.0.1`, so `make dev` works as before. To run
 the published images from a clone instead, use `docker compose -f docker-compose.yml up -d` (set
 `ARTHASCOPE_VERSION=1.2.3` in `.env` to pin one). To build the app image yourself without compose, the UI is a second
 build context:
@@ -92,7 +93,7 @@ value. The page also shows the last backup and warns when none succeeded for 2 d
 **Restoring on a new or wiped install** (only needed if the data is lost: a container crash alone does not lose it):
 put the same `.env` in place (same `ARTHASCOPE_ENCRYPTION_KEY` and the **same Google client id and secret**), run
 `docker compose up -d`, open the dashboard and choose *Restore from Google Drive* on the first screen. Sign in to
-Google, pick a backup, then run `tools/restore-from-drive.sh` as the screen says. Without a clone, run the same steps
+Google, pick a backup, then run `make restore-drive` (`tools/restore-from-drive.sh`) as the screen says. Without a clone, run the same steps
 by hand in the folder with `docker-compose.yml` and `.env`:
 
 ```bash
@@ -115,7 +116,7 @@ read: you reconnect Gmail and re-enter passwords) and `.env`. Keep a copy of tho
 - **Back up** (the database is not stopped; the file is encrypted with a passphrase you keep in a `chmod 600` file):
 
   ```bash
-  tools/backup.sh backup ~/.arthascope-backup-passphrase ~/arthascope-backups
+  make backup   # PASSPHRASE_FILE=~/.arthascope-backup-passphrase BACKUP_DIR=~/arthascope-backups by default
   ```
 
   It writes `arthascope-<date>.dump.enc` and keeps the newest 14 (`KEEP=30 tools/backup.sh …` to change). Run it
@@ -132,7 +133,7 @@ read: you reconnect Gmail and re-enter passwords) and `.env`. Keep a copy of tho
   `docker compose exec db dropdb -U arthascope arthascope` first if the empty one from the first start is there),
   put the old `.env` (same encryption key) in place, then `docker compose up -d`.
 - **Upgrade:** take a backup first. `migrate` runs `alembic upgrade head` on every start, so pulling a new version
-  and running `docker compose up -d --build` migrates the data in place. Downgrades are not supported on real data:
+  and running `make dev` (`docker compose up -d --build`) migrates the data in place. Downgrades are not supported on real data:
   to go back, restore the backup taken before the upgrade.
 
 Design docs: [01 Gmail](docs/design/01-gmail-ingestion.md) · [02 data model](docs/design/02-data-model.md) ·
@@ -149,29 +150,23 @@ All docs: [docs/README.md](docs/README.md) (index, code map, API map) ·
 
 ## Develop
 
+Everything is a `make` target (`make help` lists them; they need Docker, [uv](https://docs.astral.sh/uv/) and Node 22+):
+
 ```bash
-docker compose up -d db                       # Postgres only (from this folder)
-cd backend
-uv sync
-export ARTHASCOPE_DATABASE_URL=postgresql+psycopg://arthascope:<password>@localhost:5432/arthascope   # no default
-ARTHASCOPE_TEST_DATABASE_URL=postgresql+psycopg://arthascope:<password>@localhost:5432/arthascope_test uv run pytest
-uv run ruff check . && uv run ruff format --check . && uv run mypy app tests
+make setup           # install the backend and frontend dependencies
+make dev             # build and start the whole stack (http://localhost:8000)
+make dev-frontend    # dashboard with hot reload (http://localhost:5173, proxies /api to :8000)
+make format          # fix formatting (ruff, biome)
+make check           # what CI checks: lint, tests, API types, compose files
+make test-backend ARGS="tests/test_networth.py -k rebuild"   # one part of the tests
 ```
 
-Tests need an empty database (`createdb arthascope_test`); they never contact Google. Without
-`ARTHASCOPE_TEST_DATABASE_URL` the database tests are skipped locally, and fail when `CI` is set. The CI workflow
-([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs them against a PostgreSQL service.
+Tests need PostgreSQL: `make test-backend` starts the compose `db` service, creates the `arthascope_test` database
+and builds the URL from `POSTGRES_PASSWORD` in `.env` (or uses `ARTHASCOPE_TEST_DATABASE_URL` if you set it, as CI
+does). They never contact Google. Without that URL the database tests are skipped locally, and fail when `CI` is
+set. The CI workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same targets against a
+PostgreSQL service. After changing an API model run `make api-types` and commit `frontend/src/api/schema.ts`.
 
 Every `/api` route except `/api/health` and `/api/auth/*` needs the login cookie; see
 [design 11](docs/design/11-authentication.md). Browsers can't drive the API from other sites: state-changing requests with a cross-site `Origin` /
 `Sec-Fetch-Site` get a 403, and unknown `Host` headers a 400. Plain clients like `curl` are unaffected.
-
-Dashboard UI (Node 22+):
-
-```bash
-cd frontend
-npm install
-npm run dev          # http://localhost:5173, proxies /api to the API on :8000
-npm run check && npm test
-npm run gen:api      # after changing an API model: regenerates src/api/schema.ts
-```

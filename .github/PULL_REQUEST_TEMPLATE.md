@@ -5,8 +5,7 @@
 ## Checks
 
 - [ ] No real financial data anywhere (code, tests, screenshots, logs): samples are synthetic or masked
-- [ ] Backend: `ruff check`, `ruff format --check`, `mypy app tests`, `pytest -q -rs` pass with no skipped tests
-- [ ] Frontend: `npm run check` and `npm test` pass (`npm run gen:api` run if an API model changed)
+- [ ] `make check` passes (ruff, mypy, biome, tsc, all tests with none skipped, API types, compose files)
 - [ ] Tests added for the new behaviour; an Alembic migration added for a schema change
 - [ ] Docs updated (the design doc of the area)
 

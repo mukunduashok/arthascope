@@ -1,9 +1,11 @@
 name: Release
 
-# Push a tag like v1.2.3: the image is built for amd64 and arm64, scanned, and published to
-# ghcr.io/<owner>/<repo> as 1.2.3, 1.2 and latest (latest only for non-prerelease tags), with SBOM and provenance.
-# The same tags go on the backup / restore helper image (<repo>-tools), and the GitHub release carries docker-compose.yml
-# pinned to this version: the one file a new machine needs besides `.env`.
+# Start it with `make release VERSION=1.2.3` (it pushes the tag v1.2.3). The image is built for amd64 and arm64,
+# scanned, and published to ghcr.io/<owner>/<repo> as 1.2.3, 1.2 and latest (latest only for non-prerelease tags),
+# with SBOM and provenance. The same tags go on the backup / restore helper image (<repo>-tools), and the GitHub
+# release carries docker-compose.yml pinned to this version: the one file a new machine needs besides `.env`.
+run-name: Release ${{ github.ref_name }}
+
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -13,6 +15,7 @@ permissions:
 
 jobs:
   image:
+    name: Build, scan and publish the images
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -21,11 +24,15 @@ jobs:
       IMAGE: ghcr.io/${{ github.repository }}
       TOOLS_IMAGE: ghcr.io/${{ github.repository }}-tools
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Check out the code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up QEMU (to build the arm64 images)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
-      - id: meta
+      - name: Work out the app image tags and labels
+        id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
@@ -34,8 +41,8 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
           labels: |
             org.opencontainers.image.licenses=MIT
-
-      - id: tools-meta
+      - name: Work out the tools image tags and labels
+        id: tools-meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.TOOLS_IMAGE }}
@@ -46,7 +53,8 @@ jobs:
             org.opencontainers.image.licenses=MIT
 
       # Build one architecture first and scan it, so nothing is published if the scan fails.
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - name: Build the app image (amd64, local) for scanning
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backend
           build-contexts: frontend=./frontend
@@ -55,13 +63,15 @@ jobs:
           tags: arthascope:scan
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Scan the app image (fails on fixable HIGH or CRITICAL vulnerabilities)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: arthascope:scan
           severity: HIGH,CRITICAL
           ignore-unfixed: true  # fail only on problems that have a fix to apply
           exit-code: "1"
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - name: Build the tools image (amd64, local) for scanning
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: tools
           platforms: linux/amd64
@@ -69,19 +79,22 @@ jobs:
           tags: arthascope-tools:scan
           labels: ${{ steps.tools-meta.outputs.labels }}
           cache-from: type=gha,scope=tools
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      - name: Scan the tools image (fails on fixable HIGH or CRITICAL vulnerabilities)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: arthascope-tools:scan
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
 
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - name: Build and push the app image (amd64 and arm64, with SBOM and provenance)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: backend
           build-contexts: frontend=./frontend
@@ -93,7 +106,8 @@ jobs:
           sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      - name: Build and push the tools image (amd64 and arm64, with SBOM and provenance)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: tools
           platforms: linux/amd64,linux/arm64
@@ -108,28 +122,23 @@ jobs:
   # The compose file is the repository's own, with this release's version as the default: someone who downloads it
   # from the release gets exactly the images published above. Runs only after both images are pushed.
   release:
+    name: Publish the GitHub release (with docker-compose.yml)
     needs: image
     runs-on: ubuntu-latest
     permissions:
       contents: write  # create the release and attach the file
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Pin the compose file to this version
+      - name: Check out the code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Pin docker-compose.yml to this version (dist/docker-compose.yml)
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          version="${TAG#v}"
-          sed "s/ARTHASCOPE_VERSION:-latest/ARTHASCOPE_VERSION:-${version}/" docker-compose.yml > release-compose.yml
-          ! grep -q "ARTHASCOPE_VERSION:-latest" release-compose.yml
-          ! grep -qE "^\s+build:|\./tools" release-compose.yml
-          POSTGRES_PASSWORD=x ARTHASCOPE_APP_DB_PASSWORD=x ARTHASCOPE_ENCRYPTION_KEY=x \
-            docker compose -f release-compose.yml config --quiet
-          mv release-compose.yml docker-compose.yml
-      - name: Create the release with the compose file
+        run: make release-compose VERSION="${TAG#v}"
+      - name: Create the GitHub release and attach docker-compose.yml
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$TAG" docker-compose.yml --title "$TAG" --generate-notes $prerelease
+          gh release create "$TAG" dist/docker-compose.yml --title "$TAG" --generate-notes $prerelease

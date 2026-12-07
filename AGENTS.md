@@ -37,17 +37,19 @@ Start at [docs/README.md](docs/README.md): it has the doc index, a code map and 
 
 ## Checks to run before finishing
 
-Backend (from `backend/`; all must pass, with **zero skipped** tests):
+Everything is a `make` target (`make help`). From the repo root, all must pass, with **zero skipped** tests:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run mypy app tests && uv run pytest -q -rs
+make check    # = lint (ruff, mypy, biome, tsc) + test (backend and frontend) + api-types-check + compose-check
 ```
 
-Frontend (from `frontend/`): `npm run check && npm test`. After changing an API model or endpoint response, run
-`npm run gen:api` and commit the regenerated `src/api/schema.ts`.
+`make test-backend` starts the compose `db` service, creates the test database and builds its URL from `.env`
+itself. For a part of the tests: `make test-backend ARGS="tests/test_x.py -k name"`, `make test-frontend`. Fix
+formatting with `make format`. After changing an API model or endpoint response, run `make api-types` and commit
+the regenerated `frontend/src/api/schema.ts`.
 
 The Docker `api` container runs the image built earlier; to check behaviour end to end rebuild it
-(`docker compose up -d --build api`; a new migration needs `docker compose up -d --build`) or ask the user.
+(`docker compose up -d --build api`; a new migration needs `make dev`) or ask the user.
 
 ## Code rules specific to this repo
 
