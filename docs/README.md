@@ -48,6 +48,7 @@ backend/app/
   market/                      price feeds
 backend/migrations/versions/   Alembic, 0001–0010
 backend/tests/                 pytest against PostgreSQL (see development.md)
+Makefile                       every task (setup, dev, format, lint, test, build, release…); CI and the release call these
 tools/                         backup.sh (encrypted backup / restore), Dockerfile + backup-sidecar.sh + restore-apply.sh (the tools image), mask_samples.py (mask samples before sharing)
 .github/                       CI, release (ghcr.io image), Dependabot, issue / PR templates
 frontend/src/

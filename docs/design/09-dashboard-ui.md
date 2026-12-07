@@ -77,7 +77,7 @@ frontend/
     lib/theme.ts, colors.ts    theme store, chart colours
 ```
 
-Dev: `npm run dev` (Vite on :5173, proxies `/api` to :8000). After changing an API model: `npm run gen:api`
+Dev: `make dev-frontend` (Vite on :5173, proxies `/api` to :8000). After changing an API model: `make api-types`
 (exports the schema with `backend/scripts/export_openapi.py`).
 
 ## Backend changes (small)
@@ -107,7 +107,7 @@ backup tile gets a warning icon, failed emails a count). In Accounts & owners th
 - Logs hold no personal data: the engine hides SQL parameters (`hide_parameters=True`), a log filter replaces the
   database's own error message (which can quote the failing row) with a placeholder, and the access log drops
   query strings (OAuth codes, search text) (`core/logs.py`).
-- `/docs`, `/redoc` and `/openapi.json` are served only when `ARTHASCOPE_ENABLE_DOCS=true`. `npm run gen:api` is
+- `/docs`, `/redoc` and `/openapi.json` are served only when `ARTHASCOPE_ENABLE_DOCS=true`. `make api-types` is
   unaffected (it imports the schema directly).
 - Passwords are only sent, never read back (the API already doesn't return them).
 - Service worker needs a secure context: fine on `localhost`; over Tailscale use `tailscale serve` (HTTPS).
@@ -115,7 +115,7 @@ backup tile gets a warning icon, failed emails a count). In Accounts & owners th
 ## Testing
 
 - **Backend (pytest):** UI fallback and CSP header, unknown `/api/*` still a JSON 404, accounts, trend, nicknames, search, totals, notes, billing cycles, the `syncing` flag.
-- **Frontend:** `npm run check` (Biome + `tsc`), `npm test` (Vitest: formatting, filter / grouping models, cache updates).
+- **Frontend:** `make lint-frontend` (Biome + `tsc`), `make test-frontend` (Vitest: formatting, filter / grouping models, cache updates).
 - **Manual:** each page in a desktop and a phone-sized browser against realistic data (never commit it).
 
 ## Later

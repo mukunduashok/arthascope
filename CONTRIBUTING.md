@@ -27,16 +27,18 @@ Tests need Docker and PostgreSQL (never SQLite or mocks). A run with skipped tes
 ## Before you open a pull request
 
 ```bash
-cd backend  && uv run ruff check . && uv run ruff format --check . && uv run mypy app tests && uv run pytest -q -rs
-cd frontend && npm run check && npm test
+make setup   # once: install the dependencies
+make check   # lint, all tests (starts PostgreSQL in Docker), API types, compose files
 ```
 
-CI runs the same. Also:
+`make help` lists every task; `make format` fixes formatting. CI runs the same targets.
+
+Tests need Docker and PostgreSQL (never SQLite or mocks). A run with skipped tests is not a passing run.
 
 - Add a few focused tests with the change, next to the existing ones.
 - Add dependencies with `uv add <package>`, never by editing `backend/pyproject.toml`.
-- A schema change needs an Alembic migration. After changing an API model or response, run `npm run gen:api`
-  in `frontend/` and include the regenerated `src/api/schema.ts`.
+- A schema change needs an Alembic migration. After changing an API model or response, run `make api-types`
+  and include the regenerated `frontend/src/api/schema.ts`.
 - Update the docs of the area you changed (its design doc in [docs/design/](docs/design)).
 - Keep the change small and say why in the description.
 
