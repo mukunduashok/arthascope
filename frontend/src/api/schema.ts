@@ -1218,17 +1218,26 @@ export interface components {
         };
         /** Body_import_fincoach_api_categories_import_fincoach_post */
         Body_import_fincoach_api_categories_import_fincoach_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_groww_api_imports_broker_groww_post */
         Body_import_groww_api_imports_broker_groww_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_statement_api_imports__source__post */
         Body_import_statement_api_imports__source__post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** CardOut */
