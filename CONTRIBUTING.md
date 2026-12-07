@@ -37,7 +37,7 @@ CI runs the same. Also:
 - Add dependencies with `uv add <package>`, never by editing `backend/pyproject.toml`.
 - A schema change needs an Alembic migration. After changing an API model or response, run `npm run gen:api`
   in `frontend/` and include the regenerated `src/api/schema.ts`.
-- Update the docs of the area you changed (design doc, [docs/STATUS.md](docs/STATUS.md) for what a user can see).
-- Keep the change small and say why in the description. Known findings are in [docs/BUGS.md](docs/BUGS.md).
+- Update the docs of the area you changed (its design doc in [docs/design/](docs/design)).
+- Keep the change small and say why in the description.
 
 By contributing you agree that your work is released under the [MIT licence](LICENSE).

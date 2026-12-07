@@ -5,6 +5,8 @@
 tools/mask_config.toml
 arthascope-private/
 docs/drafts/
+docs/BUGS.md
+docs/STATUS.md
 
 # Personal financial data: statements, exports, mailboxes, database dumps.
 *.pdf

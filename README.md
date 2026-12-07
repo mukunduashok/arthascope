@@ -121,7 +121,7 @@ Design docs: [01 Gmail](docs/design/01-gmail-ingestion.md) · [02 data model](do
 [11 authentication](docs/design/11-authentication.md) ·
 [12 Drive backup](docs/design/12-drive-backup.md)
 
-All docs: [docs/README.md](docs/README.md) (index, code map, API map) · [status](docs/STATUS.md) ·
+All docs: [docs/README.md](docs/README.md) (index, code map, API map) ·
 [developing](docs/development.md)
 
 ## Develop

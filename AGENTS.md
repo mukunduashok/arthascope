@@ -10,7 +10,6 @@ Start at [docs/README.md](docs/README.md): it has the doc index, a code map and 
 
 | Need | Go to |
 |---|---|
-| What works, what's pending, live figures | [docs/STATUS.md](docs/STATUS.md) |
 | Run, test, migrate, rebuild, add an endpoint / column / page / parser, check a change live | [docs/development.md](docs/development.md) |
 | How an area works and why | [docs/design/](docs/design) (list and code locations in docs/README.md) |
 | Gmail sync, backfill, sources, passwords | [design 01](docs/design/01-gmail-ingestion.md) |
@@ -21,7 +20,6 @@ Start at [docs/README.md](docs/README.md): it has the doc index, a code map and 
 | Dashboard pages, profiles, hidden amounts, layout | [design 09](docs/design/09-dashboard-ui.md) |
 | Drive backup, restore on a fresh install | [design 12](docs/design/12-drive-backup.md) |
 | Nicknames, credit card cycles, Overview account choice, transaction search / totals / notes | [design 10](docs/design/10-accounts-cards-overview.md) |
-| Known findings | [docs/BUGS.md](docs/BUGS.md) |
 | API reference | <http://localhost:8000/docs> (running app; needs `ARTHASCOPE_ENABLE_DOCS=true` in `.env`) |
 
 ## Environment: ask before working around it
@@ -79,12 +77,6 @@ The Docker `api` container runs the image built earlier; to check behaviour end 
 
 ## Keeping docs current
 
-A change is not done until its docs are: update the design doc of the area, [docs/STATUS.md](docs/STATUS.md)
-for anything a user can see (and its counts, if you changed them), and the tables in
+A change is not done until its docs are: update the design doc of the area (and the README if setup or usage changes), and the tables in
 [docs/README.md](docs/README.md) when you add a doc, router, page or table. If a statement in a doc no longer
 matches the code or the running system, fix the doc in the same change.
-
-## Tracking findings
-
-[docs/BUGS.md](docs/BUGS.md) lists open findings (fixed ones are removed). Verify a finding against the code before fixing it; when
-fixing, make the change complete (code, tests, docs) and update the relevant design doc in `docs/design/`.

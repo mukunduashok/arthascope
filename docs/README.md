@@ -1,13 +1,11 @@
 # ArthaScope docs
 
-Where to look. Keep this page, [STATUS.md](STATUS.md) and the design doc of what you change up to date.
+Where to look. Keep this page and the design doc of what you change up to date.
 
 | I want to… | Read |
 |---|---|
-| Know what works and what's pending | [STATUS.md](STATUS.md) |
 | Run, test, build, migrate, add an endpoint or page | [development.md](development.md) |
 | Understand one area | the design doc below |
-| See the open findings | [BUGS.md](BUGS.md) (open and partly fixed only; fixed ones are removed) |
 | Call the API | <http://localhost:8000/docs> (generated; off unless `ARTHASCOPE_ENABLE_DOCS=true`; the design docs say what each endpoint means) |
 
 ## Design docs (`design/`)

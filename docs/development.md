@@ -75,7 +75,7 @@ CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs the backend on
   `components/layout/nav.ts` (the first four show as phone tabs, the rest under "More"), then design 09.
 - **Parser or email source:** parsers read documents only; register it in `parsers/__init__.py`; seed or edit the
   source row (migration or Data page); design 01 and the parser's own doc.
-- **Docs:** update the design doc for the area, [STATUS.md](STATUS.md) for user-visible changes, and the table in
+- **Docs:** update the design doc for the area, and the table in
   [README.md](README.md) if you add a doc, router or page.
 
 ## Checking a change live
