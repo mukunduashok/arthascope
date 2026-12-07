@@ -1,0 +1,28 @@
+# Development: build the images from this clone instead of pulling the published ones, and open the database port.
+# Compose merges this file into docker-compose.yml automatically; to run the published images from a clone, use
+# `docker compose -f docker-compose.yml up -d`.
+x-build: &build
+  context: ./backend
+  additional_contexts:
+    frontend: ./frontend  # the dashboard UI, built into the image (see backend/Dockerfile)
+
+services:
+  db:
+    # Local only: reachable from this machine (dev tools), never from the network.
+    ports:
+      - "127.0.0.1:5432:5432"
+  migrate:
+    image: arthascope:dev
+    build: *build
+  api:
+    image: arthascope:dev
+    build: *build
+  worker:
+    image: arthascope:dev
+    build: *build
+  backup:
+    image: arthascope-tools:dev
+    build: &tools-build ./tools
+  restore:
+    image: arthascope-tools:dev
+    build: *tools-build

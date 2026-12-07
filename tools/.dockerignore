@@ -1,0 +1,4 @@
+# The build context is this folder: send only what the image copies (mask_config.toml holds private data).
+*
+!backup-sidecar.sh
+!restore-apply.sh

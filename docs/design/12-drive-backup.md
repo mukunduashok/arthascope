@@ -41,9 +41,13 @@ limit of Google tokens: "Connect Drive again").
 2. The dashboard lists the backups, newest first. Choosing one downloads it, decrypts it (wrong key → clear message),
    checks it is a dump and that it is not from a newer app version (`alembic_version`), and leaves it in
    `/backups/restore/incoming.dump` (mode 600).
-3. The owner runs `tools/restore-from-drive.sh`: stop `api`, `worker`, `backup`; `restore` service (as the database
-   owner, refuses if a PIN exists) runs `pg_restore --clean --if-exists`; `migrate` upgrades an older schema and
-   re-grants the application role; start everything. The old PIN works again.
+3. The owner runs `tools/restore-from-drive.sh` (without a clone: the four `docker compose` commands in the README):
+   stop `api`, `worker`, `backup`; `restore` service (as the database
+   owner) first checks the file (a plain file written by the app user, starting `PGDMP`, readable by `pg_restore -l`;
+   the API wrote it and the owner role applies it) and refuses if a PIN exists, then runs `pg_restore --clean --if-exists`;
+   `migrate` upgrades an older schema and re-grants the application role; start everything. The old PIN works again.
+   Residual risk: a compromised API on a fresh install could still plant a hostile dump; the worker deletes
+   `incoming.dump` as soon as a PIN exists.
 4. Skipping the offer and setting a PIN starts empty.
 
 To roll back a live install: remove its data (`docker compose down -v`, which deletes the database volume) and use the
@@ -77,7 +81,8 @@ If that is ever needed: stable keys per table (UUIDs), per-row last-writer-wins 
 
 `backup/` (`drive.py` Drive client, `retention.py`, `job.py` cycle, `restore.py`, `state.py`, `schema.py`),
 `api/backup.py`, `core/config.py` (`backup_dir`, `drive_redirect_uri`), `tools/backup-sidecar.sh`,
-`tools/restore-apply.sh`, `tools/restore-from-drive.sh`, `docker-compose.yml` (`backup`, `restore`, volume `backups`),
+`tools/restore-apply.sh`, `tools/restore-from-drive.sh`, `tools/Dockerfile` (the tools image), `docker-compose.yml` (`backup`,
+`restore`, volume `backups`),
 frontend `features/data/DriveBackup.tsx`, `features/auth/RestoreFromDrive.tsx`.
 
 ## Tests
