@@ -4,7 +4,7 @@ Status: **v2 — review answers applied; implemented**
 Scope: turn CAS PDFs (CAMS/KFintech mutual funds, CDSL/NSDL demat) into accounts, instruments,
 transactions and holdings. Uses the open-source `casparser` library locally (no upload anywhere).
 Out of scope: NPS statements (own design), NAV/price fetching, valuation and XIRR (analytics design),
-manual file upload (later; it will reuse the same parse function).
+manual file upload (implemented in `api/imports.py` / `ingest/file_import.py`; it reuses the same parse function).
 
 ## 1. Which senders send what
 
@@ -20,8 +20,9 @@ Rules that follow:
 - `cams_cas` (migration 0007): also `subject:"Consolidated Account Statement"`. Fund-house SIP / purchase /
   redemption confirmations have their own passwords and add nothing the CAS lacks; CDSL CAS gives holdings
   only, the CAMS CAS gives MF transactions (cost, XIRR, capital gains).
-- NPS emails once recorded under `cams_cas` were re-routed by migration 0007 (their `processed_email` rows
-  were removed; the next sync picks them up under `nps`).
+- NPS emails once recorded under `cams_cas` were re-routed by migration 0004 (its unparsed `pending`
+  `processed_email` rows and its sync state were removed; the next sync picks them up under `nps`). Migration 0007
+  also removed the `needs_password` rows of fund-house confirmations.
 - Find PDFs by `.pdf` name or `%PDF` header, never by MIME type.
 
 ## 2. Passwords (change: several per source)

@@ -66,4 +66,4 @@ transaction. Gmail sync does not; the worker's 21:30 run does.
 
 - Credit card dues and loans (liabilities) are missing until card statements / loan data are parsed. The Cards page (design 10) shows what each billing cycle added to a card, which is not the card's balance.
 - EPF, PPF, FD, gold, property: need manual entry (not built yet).
-- ETF prices: the first price stored for a day wins (AMFI NAV or NSE close; they differ slightly).
+- Listed instruments (stocks, ETFs…) are priced from NSE only; AMFI prices mutual funds only. For each instrument and day the first price stored wins.

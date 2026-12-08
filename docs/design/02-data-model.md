@@ -1,6 +1,6 @@
 # Design 02 — Data model
 
-Status: **v1 — implemented in migration `0002`**; later columns by migrations `0003`–`0009` (see `backend/migrations/versions/`)
+Status: **v1 — implemented in migration `0002`**; later columns and tables by migrations `0003`–`0011` (see `backend/migrations/versions/`)
 Goal: one model that covers everything we've planned (spending, all investments, planning, AI), so later
 features add tables or JSON fields — not reshape existing ones.
 
@@ -75,7 +75,7 @@ erDiagram
 ### Household & reference
 | Table | Purpose | Key columns |
 |---|---|---|
-| `person` | You and family members | name, relation, dob, pan_hmac (unique), pan_last4, is_primary, risk_profile |
+| `person` | You and family members | name, relation, date_of_birth, pan_hmac (unique), pan_last4, is_primary, risk_profile |
 | `institution` | Banks, brokers, AMCs, RTAs, depositories, insurers, employers, PFMs, platforms | name, kind, website |
 | `app_setting` | Household settings (tax regime, emergency-fund months, alert prefs). In use: `overview_account_ids` (design 10) | key, value JSONB |
 | `auth_credential` | The owner's PIN (scrypt hash) and the failed-attempt throttle; one row (design 11) | id, pin_hash, failed_attempts, locked_until |
@@ -88,9 +88,9 @@ erDiagram
 | `account` | Anything you own or owe | owner_id, institution_id, kind, name, nickname (user's own name, shown instead of `name`), identifier (folio/DP-client/PRAN/UAN/last-4), currency, opened_on, closed_on (null = active), details JSONB (IFSC, `statement_day` of a credit card, `debit_cards` suffixes with `debit_card_nicknames`, loan terms, policy terms…) |
 | `balance_snapshot` | Balance of a cash-like account at a time | account_id, as_of, balance, source |
 | `category` | Two-level categories | parent_id, name, kind (expense/income/transfer/investment), is_default |
-| `merchant`, `merchant_alias` | Normalised merchants and their raw names / UPI ids | display_name, upi_id, default category, category_from (the default category applies from this date; null = always) |
+| `merchant`, `merchant_alias` | Normalised merchants; `merchant_alias` holds their normalised alternative names | merchant: display_name, upi_id, default category, category_from (the remembered category applies to transactions from this date on; null = all dates); merchant_alias: merchant_id, alias_norm |
 | `tag`, `cash_transaction_tag` | Free tags | |
-| `cash_transaction` | Money in/out | account_id, occurred_on, occurred_at, amount, description, raw_description, counterparty, counterparty_vpa, payment_method, reference (UTR), balance_after, merchant_id, category_id, category_source (rule/ai/user/import), counter_account_id (own account for transfers), exclude_from_reports, notes, provenance, locked, deleted_at |
+| `cash_transaction` | Money in/out | account_id, occurred_on, occurred_at, amount, description, raw_description, counterparty, counterparty_vpa, payment_method, reference (UTR), balance_after, merchant_id, category_id, category_source (rule/merchant/match/ai/user/import), counter_account_id (own account for transfers), exclude_from_reports, notes, provenance, locked, deleted_at |
 | `follow_up` | Reminder on a transaction (e.g. reimbursement due) | cash_transaction_id, title, due_on, status |
 | `parse_correction` | Your fixes to parsed data, used as examples to improve parsers/LLM prompts | source, source_ref, field, parsed_value, corrected_value |
 

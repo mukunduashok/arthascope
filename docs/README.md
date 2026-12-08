@@ -46,7 +46,7 @@ backend/app/
                                pdf.py runs PDF reads in the child process of pdfsandbox/
   pdfsandbox/                  the limited child process that reads untrusted PDFs (imports nothing else of the app)
   market/                      price feeds
-backend/migrations/versions/   Alembic, 0001–0010
+backend/migrations/versions/   Alembic, 0001–0011
 backend/tests/                 pytest against PostgreSQL (see development.md)
 Makefile                       every task (setup, dev, format, lint, test, build, release…); CI and the release call these
 tools/                         backup.sh (encrypted backup / restore), Dockerfile + backup-sidecar.sh + restore-apply.sh (the tools image), mask_samples.py (mask samples before sharing)

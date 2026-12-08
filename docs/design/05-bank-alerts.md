@@ -1,6 +1,6 @@
 # Design 05 — Bank and card alerts
 
-Status: **v1 — implemented (parser version 5)**
+Status: **v1 — implemented (parser version 9)**
 
 ## Approach: rules first, review the rest
 
@@ -37,6 +37,8 @@ result accepted only if the amount appears in the email; your corrections go to 
 | `hdfc_debit_card_atm` | … Debit Card ending 1111 for ATM withdrawal for Rs 2000.00 in … on 01-11-2026 … |
 | `sbi_account` / `sbi_account_transfer` | Your A/C XXXXX123456 has credit for … of Rs … on 07/10/26. Avl Bal … / … Debited INR … -Transferred to … |
 | `sbi_card` | Rs.45.00 spent on your (Add-on) SBI Credit Card ending 9988 at … on 12-11-26 via UPI (Ref No. …) |
+| `sbi_account_closure` | Your A/C X…1234 Credited. INR … on 07/10/26 on account of … - SBI |
+| `sbi_card_reversal` | Rs.45.00 has been credited to your credit card ending with 9988 as reversal of UPI trxn dated 12-11-26 at … (UPI Ref No …) |
 | `cub_account` | Savings No XXXXXXXX12 debited with INR 2000.00 towards … on 01-OCT-2026.Avl Bal … |
 | `icici_account` | Your ICICI Bank Account XX123 has been credited with INR 512 on 30-Sep-26. Info: … |
 
@@ -49,7 +51,7 @@ result accepted only if the amount appears in the email; your corrections go to 
   number, not the account: they go to the savings account listing the card in `details.debit_cards`, else
   the bank's only savings account, else the only one of that bank whose alerts arrive in the same mailbox
   (and the card is remembered in `details.debit_cards`), else a `card-<last4>` account. A `card-<last4>`
-  account can be merged into the right one from the Data page (`POST /api/accounts/{id}/merge-into/{target}`).
+  account can be merged into the right one from the Data page (`POST /api/accounts/{account_id}/merge-into/{target_id}`).
 - Owner: a new account gets the owner of the mailbox its alert arrived in (`gmail_account.owner_id`, set on
   the Data page; setting it also fills accounts seen only in that mailbox).
 - Dedupe: `ref:<bank reference>` when the alert has one (also matches future statement imports), else

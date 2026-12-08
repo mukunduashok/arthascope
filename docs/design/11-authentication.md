@@ -15,7 +15,7 @@ Code: `domain/auth.py`, `domain/passkeys.py`, `api/auth.py` (+ `require_login` i
 | Throttle: 5 wrong PINs in a row, then a lock of 30 s doubling per miss up to 1 h (global, kept in the DB) | Stops brute force; a lock can be waited out, and passkeys still work during it |
 | **Passkeys** (WebAuthn) give fingerprint / face / device unlock; user verification is required | The biometric never leaves the device; the server keeps only a public key |
 | Session: random token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over https); only its hash is stored; signed out after 15 min idle | Lax, not Strict, so the return from Google's consent screen stays signed in |
-| Every router except `auth` is mounted with `require_login`; `/api/health` stays open | One place enforces it; the health check is for Docker |
+| Every router except `auth` is mounted with `require_login`; `/api/health` and the public backup routes (`backup.public`: the first-screen restore from Drive and the shared Google return) stay open | One place enforces it; the health check is for Docker; restore must work before any PIN exists (the API refuses it once one is set) |
 | PIN reset is a **host command**, not an endpoint | Whoever can run Docker on the host already controls the database; a remote reset would be a bypass |
 
 ## Flows

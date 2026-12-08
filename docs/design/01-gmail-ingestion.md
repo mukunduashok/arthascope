@@ -76,7 +76,7 @@ Stored in `email_source`, editable on the Data page. Defaults (from the financia
 
 ## 6. PDF passwords
 
-- Stored encrypted in `pdf_password` (one per source, e.g. `cdsl_cas` → PAN, `cams_cas` → CAMS password).
+- Stored encrypted in `pdf_password`, several per source, one per label (e.g. `cdsl_cas` → each family member's PAN, `cams_cas` → CAMS password).
 - Wrong or missing password → email marked `needs_password`; UI shows **"Password needed for CAMS CAS"**.
 - User enters the new password → saved encrypted → those emails are re-fetched by id and parsed. No email content was stored meanwhile.
 
@@ -114,7 +114,7 @@ gmail_account    id, email (unique), refresh_token_enc, status(active|needs_reco
                  owner_id (person whose mailbox it is; their bank accounts get this owner)
 email_source     name (PK), senders text[], extra_query, parser, enabled          -- shared by all accounts
 gmail_sync_state account_id + source (PK), last_synced_at, last_error             -- progress per account
-pdf_password     source (PK, FK email_source), password_enc, updated_at
+pdf_password     id (PK), source (FK email_source), label, password_enc, updated_at   -- unique (source, label)
 processed_email  account_id + gmail_id (PK), source, received_at,
                  status(parsed|failed|pending|needs_password|ignored|unverified),
                  parser_version, error_code, processed_at
@@ -146,7 +146,9 @@ backend/
     ingest/passwords.py          # stored PDF passwords (lookup, upsert)
     ingest/file_import.py        # an uploaded statement goes through the same parser as its email source
     parsers/__init__.py          # PARSERS = {"bank_alert": ..., "cas": ...}; each: (email) -> records
-    api/gmail.py                 # /connect, /callback, /status, /sync (?backfill_days=), /emails, /sources, /passwords
+    api/gmail.py                 # /connect, /callback, /status, /sync (?backfill_days=), /accounts/{id} (DELETE) and /owner,
+                                 # /emails (+ /retry, dismiss), /sources, /passwords (PUT by source, DELETE by id)
+    api/imports.py               # statement and Groww uploads
     worker.py                    # APScheduler: Gmail sync every 30 min, prices daily
   migrations/                    # Alembic
   tests/

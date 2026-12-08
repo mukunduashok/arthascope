@@ -33,7 +33,7 @@ enable the Drive API). Needs the owner's login.
 3. Else, if no backup succeeded in 24 hours and none is already requested, ask the sidecar for one.
 
 **Status** (`GET /api/backup/status`, Data page): account, last success, last error, files kept, newest, "backing up".
-A warning shows when the last run failed or nothing succeeded for 2 days (for example after the 7-day Testing-mode
+A warning shows when the last run failed or the last success is more than 2 days old (no warning before the first success) (for example after the 7-day Testing-mode
 limit of Google tokens: "Connect Drive again").
 
 **Restore on a fresh install** (first screen, only while no PIN is set):
@@ -42,8 +42,8 @@ limit of Google tokens: "Connect Drive again").
    checks it is a dump and that it is not from a newer app version (`alembic_version`), and leaves it in
    `/backups/restore/incoming.dump` (mode 600).
 3. The owner runs `tools/restore-from-drive.sh` (without a clone: the four `docker compose` commands in the README):
-   stop `api`, `worker`, `backup`; `restore` service (as the database
-   owner) first checks the file (a plain file written by the app user, starting `PGDMP`, readable by `pg_restore -l`;
+   stop `api`, `worker`, `backup`; `restore` service (it connects to
+   Postgres as the database owner) first checks the file (a plain file written by the app user, starting `PGDMP`, readable by `pg_restore -l`;
    the API wrote it and the owner role applies it) and refuses if a PIN exists, then runs `pg_restore --clean --if-exists`;
    `migrate` upgrades an older schema and re-grants the application role; start everything. The old PIN works again.
    Residual risk: a compromised API on a fresh install could still plant a hostile dump; the worker deletes
@@ -89,6 +89,6 @@ frontend `features/data/DriveBackup.tsx`, `features/auth/RestoreFromDrive.tsx`.
 
 Retention windows, the cycle against a fake Drive (encrypted upload, read-back check, prune, failure back-off, dump
 failure, corrupt read-back), restore preparation (wrong key, not a dump, newer version, file mode), who may call what
-(restore only before a PIN, the shared Google return), status warnings. Not tested against real Google (needs a
-browser sign-in). Checked on a scratch stack: sidecar dump as the application role, restore round trip, refusal when a
+(restore only before a PIN, the shared Google return), status warnings. The automated tests use a fake Drive (real Google needs a
+browser sign-in); the owner has run a real backup and a restore on a clean install. Checked on a scratch stack: sidecar dump as the application role, restore round trip, refusal when a
 PIN exists.
