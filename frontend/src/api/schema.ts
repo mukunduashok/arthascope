@@ -1089,8 +1089,10 @@ export interface paths {
         get?: never;
         /**
          * Set Category
-         * @description Your category for a transaction. With `apply_to_merchant`, the merchant remembers it and its other
-         *     automatically-categorised transactions follow (ones you set yourself are never changed).
+         * @description Your category for a transaction. `scope` extends it to the merchant's other transactions: `this`
+         *     (none), `past` (earlier ones), `future` (later and new ones; the merchant remembers it from this date)
+         *     or `all`.
+         *     Ones you set yourself are never changed.
          */
         put: operations["set_category_api_transactions__txn_id__category_put"];
         post?: never;
@@ -1256,11 +1258,8 @@ export interface components {
         CategoryIn: {
             /** Category Id */
             category_id: number | null;
-            /**
-             * Apply To Merchant
-             * @default true
-             */
-            apply_to_merchant: boolean;
+            /** @default this */
+            scope: components["schemas"]["CategoryScope"];
         };
         /**
          * CategoryKind
@@ -1277,6 +1276,12 @@ export interface components {
             /** Transactions */
             transactions: number;
         };
+        /**
+         * CategoryScope
+         * @description Which of a merchant's transactions a category you set applies to.
+         * @enum {string}
+         */
+        CategoryScope: "this" | "past" | "future" | "all";
         /**
          * CategorySource
          * @enum {string}

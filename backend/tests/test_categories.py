@@ -10,8 +10,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.db.models import Account, CashTransaction, Category, Merchant
 from app.db.session import get_session
 from app.domain import categorize
+from app.domain.categorize import CategoryScope
 from app.main import app
 from app.parsers import fincoach
+
+THIS, PAST, FUTURE, ALL = CategoryScope
 
 CATEGORIES = ["Food & Dining", "Groceries", "Withdrawal", "Deposit", "Health & Fitness", "Income"]
 
@@ -106,9 +109,9 @@ def test_your_choice_is_remembered_for_the_merchant_and_never_overwritten(
 ) -> None:
     a, b, c = (txn(session, acct, x, "KABEER") for x in ("-99", "-120", "-50"))
     categorize.refresh(session)
-    categorize.set_category(session, c, cats["Health & Fitness"], apply_to_merchant=False)  # one-off choice
+    categorize.set_category(session, c, cats["Health & Fitness"], scope=THIS)  # one-off choice
 
-    changed = categorize.set_category(session, a, cats["Groceries"], apply_to_merchant=True)
+    changed = categorize.set_category(session, a, cats["Groceries"], scope=ALL)
     categorize.refresh(session)
 
     assert changed == 1
@@ -118,6 +121,111 @@ def test_your_choice_is_remembered_for_the_merchant_and_never_overwritten(
     new = txn(session, acct, "-75", "Kabeer")  # next month: merchant memory applies
     categorize.refresh(session)
     assert new.category_id == cats["Groceries"]
+
+
+def three_by_one_merchant(session: Session, acct: int) -> tuple[CashTransaction, ...]:
+    rows = tuple(
+        txn(session, acct, "-99", "KABEER", on=date(2026, 11, day)) for day in (1, 10, 20)
+    )  # past, the one you change, future
+    categorize.refresh(session)
+    return rows
+
+
+def test_this_scope_changes_only_the_transaction_and_teaches_nothing(
+    session: Session, cats: dict[str, int], acct: int
+) -> None:
+    past, mid, future = three_by_one_merchant(session, acct)
+
+    changed = categorize.set_category(session, mid, cats["Groceries"], scope=THIS)
+    categorize.refresh(session)
+
+    assert changed == 0
+    assert (past.category_id, future.category_id) == (None, None)
+    assert session.scalars(select(Merchant.category_id)).one() is None
+
+
+def test_past_scope_changes_earlier_transactions_only(
+    session: Session, cats: dict[str, int], acct: int
+) -> None:
+    past, mid, future = three_by_one_merchant(session, acct)
+
+    changed = categorize.set_category(session, mid, cats["Groceries"], scope=PAST)
+    categorize.refresh(session)  # must not undo it
+    newer = txn(session, acct, "-75", "Kabeer", on=date(2026, 12, 1))
+    categorize.refresh(session)
+
+    assert changed == 1
+    assert (past.category_id, past.category_source) == (cats["Groceries"], "user")
+    assert (future.category_id, newer.category_id) == (None, None)
+    assert session.scalars(select(Merchant.category_id)).one() is None
+
+
+def test_future_scope_applies_from_this_date_even_to_later_backfilled_rows(
+    session: Session, cats: dict[str, int], acct: int
+) -> None:
+    past, mid, future = three_by_one_merchant(session, acct)
+
+    changed = categorize.set_category(session, mid, cats["Groceries"], scope=FUTURE)
+    categorize.refresh(session)
+    newer = txn(session, acct, "-75", "Kabeer", on=date(2026, 12, 1))
+    older = txn(session, acct, "-60", "Kabeer", on=date(2026, 10, 1))  # backfilled after the choice
+    categorize.refresh(session)
+
+    assert changed == 1
+    assert (future.category_id, future.category_source) == (cats["Groceries"], "merchant")
+    assert newer.category_id == cats["Groceries"]
+    assert (past.category_id, older.category_id) == (None, None)
+
+
+def test_future_scope_keeps_what_earlier_transactions_got_from_the_merchant(
+    session: Session, cats: dict[str, int], acct: int
+) -> None:
+    past, mid, future = three_by_one_merchant(session, acct)
+    categorize.set_category(session, past, cats["Groceries"], scope=ALL)  # past, mid, future follow
+
+    categorize.set_category(session, mid, cats["Food & Dining"], scope=FUTURE)
+    categorize.refresh(session)
+
+    assert past.category_id == cats["Groceries"]  # the choice you made for it, not lost to the new one
+    assert (future.category_id, future.category_source) == (cats["Food & Dining"], "merchant")
+
+
+def test_all_scope_resets_a_date_limited_memory(session: Session, cats: dict[str, int], acct: int) -> None:
+    past, mid, future = three_by_one_merchant(session, acct)
+    categorize.set_category(session, mid, cats["Groceries"], scope=FUTURE)
+
+    categorize.set_category(session, mid, cats["Food & Dining"], scope=ALL)
+
+    assert past.category_id == future.category_id == cats["Food & Dining"]
+    assert session.scalars(select(Merchant.category_from)).one() is None
+
+
+def test_category_endpoint_takes_a_scope_and_defaults_to_this(session_factory: sessionmaker[Session]) -> None:
+    with session_factory() as s:
+        a = Account(kind="savings", name="HDFC", identifier="1", details={})
+        groceries = Category(name="Groceries", kind="expense")
+        s.add_all([a, groceries])
+        s.flush()
+        rows = three_by_one_merchant(s, a.id)
+        s.commit()
+        first, middle, last, groceries_id = rows[0].id, rows[1].id, rows[2].id, groceries.id
+
+    def override() -> Iterator[Session]:
+        with session_factory() as s:
+            yield s
+
+    def put(txn_id: int, **body: object) -> dict[str, int] | int:
+        r = client.put(f"/api/transactions/{txn_id}/category", json={"category_id": groceries_id, **body})
+        return r.json() if r.status_code == 200 else r.status_code
+
+    app.dependency_overrides[get_session] = override
+    try:
+        with TestClient(app) as client:
+            assert put(middle, scope="all") == {"other_transactions_updated": 2}
+            assert put(first) == {"other_transactions_updated": 0}  # default: only this one
+            assert put(last, scope="sometimes") == 422
+    finally:
+        app.dependency_overrides.clear()
 
 
 CSV = """Date,Description,Amount,Type,Category,Account,Merchant,Tags

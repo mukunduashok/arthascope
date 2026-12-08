@@ -67,7 +67,7 @@ def import_rows(session: Session, rows: list[CoachRow]) -> dict[str, int]:
     for merchant in session.scalars(select(Merchant).where(Merchant.id.in_(votes))):
         winner = categorize.majority(votes[merchant.id])
         if winner is not None and merchant.category_id is None:
-            merchant.category_id = winner
+            merchant.category_id, merchant.category_from = winner, None
             stats["merchants_learned"] += 1
         if (name := categorize.majority(names[merchant.id])) is not None:
             merchant.display_name = name[:200]

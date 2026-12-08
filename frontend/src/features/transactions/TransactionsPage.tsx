@@ -21,9 +21,7 @@ const FILTER_KEYS = ["category", "account", "since", "until", "q"] as const;
 export default function TransactionsPage() {
   const [params, setParams] = useSearchParams();
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""])) as FilterValues;
-  const applyToMerchant = params.get("merchant") !== "off";
-
-  const update = (next: Partial<FilterValues> & { merchant?: string }) => {
+  const update = (next: Partial<FilterValues>) => {
     const merged = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) {
       if (v) merged.set(k, v);
@@ -50,17 +48,6 @@ export default function TransactionsPage() {
       <PageHeader
         title="Transactions"
         subtitle="Change a category or add a note and it's saved straight away"
-        actions={
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-muted select-none">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--accent)]"
-              checked={applyToMerchant}
-              onChange={(e) => update({ merchant: e.target.checked ? "" : "off" })}
-            />
-            Apply to the merchant's other transactions
-          </label>
-        }
       />
 
       <Card bodyClassName="p-0">
@@ -68,7 +55,7 @@ export default function TransactionsPage() {
           <Filters
             values={values}
             onChange={update}
-            onClear={() => setParams(applyToMerchant ? {} : { merchant: "off" }, { replace: true })}
+            onClear={() => setParams({}, { replace: true })}
             categories={categories.data ?? []}
             accounts={profileAccounts}
           />
@@ -101,7 +88,7 @@ export default function TransactionsPage() {
                   </h3>
                   <ul className="divide-y divide-line">
                     {txs.map((t) => (
-                      <TransactionRow key={t.id} txn={t} groups={groups} applyToMerchant={applyToMerchant} />
+                      <TransactionRow key={t.id} txn={t} groups={groups} />
                     ))}
                   </ul>
                 </section>

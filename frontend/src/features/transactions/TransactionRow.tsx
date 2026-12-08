@@ -11,10 +11,9 @@ import { NoteEditor } from "./NoteEditor";
 type Props = {
   txn: Schemas["TransactionOut"];
   groups: [Schemas["CategoryKind"], Schemas["CategoryOut"][]][];
-  applyToMerchant: boolean;
 };
 
-export function TransactionRow({ txn: t, groups, applyToMerchant }: Props) {
+export function TransactionRow({ txn: t, groups }: Props) {
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const title = t.merchant ?? t.description;
@@ -52,7 +51,7 @@ export function TransactionRow({ txn: t, groups, applyToMerchant }: Props) {
         {t.account}
       </div>
       <div className="order-last col-span-2 flex items-center gap-1.5 xl:order-none xl:col-span-1">
-        <CategorySelect txn={t} groups={groups} applyToMerchant={applyToMerchant} />
+        <CategorySelect txn={t} groups={groups} />
         <button
           type="button"
           onClick={() => setEditing((open) => !open)}

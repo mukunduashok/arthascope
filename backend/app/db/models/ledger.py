@@ -94,6 +94,8 @@ class Merchant(TimestampsMixin, Base):
     display_name: Mapped[str] = mapped_column(String(200))
     upi_id: Mapped[str | None] = mapped_column(String(200), unique=True)
     category_id: Mapped[int | None] = mapped_column(ForeignKey("category.id", ondelete="SET NULL"))
+    # The remembered category applies to transactions on or after this date; None means all of them.
+    category_from: Mapped[date | None] = mapped_column(Date)
 
 
 class MerchantAlias(Base):

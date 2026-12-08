@@ -85,7 +85,7 @@ class MerchantNameOut(BaseModel):
 
 class CategoryIn(BaseModel):
     category_id: int | None
-    apply_to_merchant: bool = True
+    scope: categorize.CategoryScope = categorize.CategoryScope.THIS
 
 
 @router.get("/categories")
@@ -234,14 +234,14 @@ def set_merchant_name(txn_id: int, body: MerchantNameIn, session: SessionDep) ->
 
 @router.put("/transactions/{txn_id}/category")
 def set_category(txn_id: int, body: CategoryIn, session: SessionDep) -> dict[str, int]:
-    """Your category for a transaction. With `apply_to_merchant`, the merchant remembers it and its other
-    automatically-categorised transactions follow (ones you set yourself are never changed)."""
+    """Your category for a transaction. `scope` extends it to the merchant's other transactions: `this`
+    (none), `past` (earlier ones), `future` (later and new ones; the merchant remembers it from this date)
+    or `all`.
+    Ones you set yourself are never changed."""
     txn = get_or_404(session, CashTransaction, txn_id, "transaction")
     if body.category_id is not None and session.get(Category, body.category_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown category")
-    changed = categorize.set_category(
-        session, txn, body.category_id, apply_to_merchant=body.apply_to_merchant
-    )
+    changed = categorize.set_category(session, txn, body.category_id, scope=body.scope)
     session.commit()
     return {"other_transactions_updated": changed}
 

@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useOwnerId } from "@/lib/profile";
-import { api, unwrap } from "../client";
+import { api, type Schemas, unwrap } from "../client";
 import { invalidate, keys, type TransactionFilters } from "../keys";
 import { applyCategory, restoreCategories } from "./categoryCache";
 
@@ -50,7 +50,7 @@ type SetCategory = {
   id: number;
   categoryId: number | null;
   categoryName: string | null;
-  applyToMerchant: boolean;
+  scope: Schemas["CategoryScope"];
 };
 
 /** Category changes affect lists, counts and every spending report. */
@@ -66,11 +66,11 @@ const categoryDependents = [
 export function useSetCategory() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, categoryId, applyToMerchant }: SetCategory) =>
+    mutationFn: ({ id, categoryId, scope }: SetCategory) =>
       unwrap(
         api.PUT("/api/transactions/{txn_id}/category", {
           params: { path: { txn_id: id } },
-          body: { category_id: categoryId, apply_to_merchant: applyToMerchant },
+          body: { category_id: categoryId, scope },
         }),
       ),
     onMutate: async ({ id, categoryName }) => ({ before: await applyCategory(client, id, categoryName) }),

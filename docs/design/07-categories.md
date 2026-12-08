@@ -17,8 +17,21 @@ Runs after every Gmail sync (`categorize.refresh`), touching only rows with no /
 ## Merchants
 
 - Key: a readable UPI id (`vpa:…`); banks often mask it with `*`, then the cleaned payee name (`name:…`).
-- A merchant remembers one category. When you set a transaction's category with `apply_to_merchant`
-  (default), the merchant learns it and its other automatic transactions follow; your own choices don't.
+- A merchant can remember one category, but its transactions may each have their own (Amazon: groceries one
+  day, a dress the next). When you set a transaction's category the dashboard asks which of the merchant's
+  transactions it applies to (`scope`):
+
+  | Scope | This transaction | Earlier ones | Later and new ones | Merchant remembers |
+  |---|---|---|---|---|
+  | `this` (default) | yes | no | no | nothing |
+  | `past` | yes | yes | no | nothing |
+  | `future` | yes | keep their category | yes | the category, from this transaction's date on (`merchant.category_from`) |
+  | `all` | yes | yes | yes | the category, for every date |
+
+  Transactions you set yourself (`user`, `import`) are never changed by `past`, `future` or `all`. Earlier ones
+  changed by `past` become `user` choices so a refresh doesn't undo them; with `future`, earlier ones that had
+  their category from the merchant become `user` choices so they keep it. A transaction with no merchant
+  (a masked UPI id you haven't named) can only be changed alone.
 
 ## Learning from financial-coach
 
@@ -31,7 +44,8 @@ Transactions page (filter "Uncategorised only").
 ## API
 
 - `GET /api/categories` (with transaction counts), `GET /api/transactions?uncategorised=true&since=…&q=…` (filters, search; design 10), `GET /api/transactions/summary` (totals for the same filters), `PUT /api/transactions/{id}/notes`
-- `PUT /api/transactions/{id}/category` `{category_id, apply_to_merchant}`
+- `PUT /api/transactions/{id}/category` `{category_id, scope}` — `scope` is `this` (default), `past`, `future`
+  or `all`; returns `{other_transactions_updated}`
 - `POST /api/categories/refresh` — re-runs merchant linking, rules and transfer detection over all history.
   After a Gmail sync only the new transactions are looked at (rows still without a category; transfer
   detection covers the last 90 days or the sync's lookback, whichever is longer).

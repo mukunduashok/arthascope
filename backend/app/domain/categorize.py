@@ -10,6 +10,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import StrEnum
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -71,6 +72,15 @@ RULES: list[tuple[re.Pattern[str], str]] = [
         (r"DONATION|CHARITY", "Charity"),
     ]
 ]
+
+
+class CategoryScope(StrEnum):
+    """Which of a merchant's transactions a category you set applies to."""
+
+    THIS = "this"  # only the one you changed; the merchant remembers nothing
+    PAST = "past"  # also the earlier ones; the merchant remembers nothing
+    FUTURE = "future"  # also the later and new ones; the earlier ones keep their category
+    ALL = "all"  # earlier, later and new ones
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +205,7 @@ def categorise(session: Session, txns: Iterable[CashTransaction]) -> tuple[int, 
             continue
         merchant = merchants.get(t.merchant_id) if t.merchant_id else None
         category_id, source = None, None
-        if merchant and merchant.category_id:
+        if merchant and merchant.category_id and _remembered_on(merchant, t):
             category_id, source = merchant.category_id, CategorySource.MERCHANT
         elif (name := _rule_category(t, merchant)) and name in names:
             category_id, source = names[name], CategorySource.RULE
@@ -205,6 +215,10 @@ def categorise(session: Session, txns: Iterable[CashTransaction]) -> tuple[int, 
         else:
             left += 1
     return done, left
+
+
+def _remembered_on(merchant: Merchant, txn: CashTransaction) -> bool:
+    return merchant.category_from is None or txn.occurred_on >= merchant.category_from
 
 
 def _rule_category(t: CashTransaction, merchant: Merchant | None) -> str | None:
@@ -239,31 +253,41 @@ def refresh(session: Session, *, full: bool = True) -> Stats:
 
 
 def set_category(
-    session: Session, txn: CashTransaction, category_id: int | None, *, apply_to_merchant: bool
+    session: Session, txn: CashTransaction, category_id: int | None, *, scope: CategoryScope
 ) -> int:
-    """Your choice for one transaction; optionally remember it for the merchant and re-apply.
-    Returns how many other transactions changed. Does not commit."""
+    """Your choice for one transaction, extended to the merchant's other transactions as `scope` says.
+    Transactions you set yourself are never changed. Returns how many other transactions changed.
+    Does not commit."""
     txn.category_id = category_id
     txn.category_source = CategorySource.USER
-    changed = 0
-    if apply_to_merchant and txn.merchant_id:
-        merchant = session.get_one(Merchant, txn.merchant_id)
-        merchant.category_id = category_id
+    if scope is CategoryScope.THIS or txn.merchant_id is None:
         session.flush()
-        others = session.scalars(
-            select(CashTransaction).where(
-                CashTransaction.merchant_id == merchant.id,
-                CashTransaction.id != txn.id,
-                or_(
-                    CashTransaction.category_source.is_(None), CashTransaction.category_source.in_(_AUTOMATIC)
-                ),
-            )
-        ).all()
-        before = {t.id: t.category_id for t in others}
+        return 0
+    merchant = session.get_one(Merchant, txn.merchant_id)
+    others = session.scalars(
+        select(CashTransaction).where(
+            CashTransaction.merchant_id == merchant.id,
+            CashTransaction.id != txn.id,
+            CashTransaction.deleted_at.is_(None),
+            or_(CashTransaction.category_source.is_(None), CashTransaction.category_source.in_(_AUTOMATIC)),
+        )
+    ).all()
+    before = {t.id: t.category_id for t in others}
+    if scope is CategoryScope.PAST:
+        for t in others:
+            if t.occurred_on < txn.occurred_on:
+                t.category_id, t.category_source = category_id, CategorySource.USER
+    else:
+        if scope is CategoryScope.FUTURE:
+            # Earlier transactions keep the category the merchant gave them until now.
+            for t in others:
+                if t.occurred_on < txn.occurred_on and t.category_source == CategorySource.MERCHANT:
+                    t.category_source = CategorySource.USER
+        merchant.category_id = category_id
+        merchant.category_from = txn.occurred_on if scope is CategoryScope.FUTURE else None
         categorise(session, others)
-        changed = sum(1 for t in others if t.category_id != before[t.id])
     session.flush()
-    return changed
+    return sum(1 for t in others if t.category_id != before[t.id])
 
 
 def majority[T](values: Iterable[T]) -> T | None:
