@@ -92,6 +92,13 @@ def merge(session: Session, source_id: int, target_id: int) -> Account:
     return target
 
 
+def mailbox_owner(session: Session, mailbox_id: int | None) -> int | None:
+    """The person who owns the Gmail mailbox an email came from."""
+    if mailbox_id is None:
+        return None
+    return session.scalar(select(GmailAccount.owner_id).where(GmailAccount.id == mailbox_id))
+
+
 def mailboxes_of(session: Session, account_ids: Collection[int]) -> dict[int, set[int]]:
     """Gmail accounts whose emails produced each account's transactions or balances (one query)."""
     if not account_ids:

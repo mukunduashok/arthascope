@@ -16,7 +16,7 @@ Where to look. Keep this page and the design doc of what you change up to date.
 | [02 Data model](design/02-data-model.md) | Every table and the rules behind them | `db/models/`, `migrations/` |
 | [03 CAS parser](design/03-cas-parser.md) | CDSL / NSDL / CAMS statements | `parsers/cas*.py` |
 | [04 Wint & NPS](design/04-wint-nps-parsers.md) | Wint bond emails, NPS statements | `parsers/wint.py`, `parsers/nps.py` |
-| [05 Bank alerts](design/05-bank-alerts.md) | Per-bank email templates | `parsers/bank.py` |
+| [05 Bank alerts](design/05-bank-alerts.md) | Per-bank email templates, Amazon Pay balance emails | `parsers/bank.py`, `parsers/amazon_pay.py` |
 | [06 Prices & net worth](design/06-prices-and-networth.md) | AMFI / NSE prices, valuation, history | `market/`, `analytics/networth.py`, `api/networth.py` |
 | [07 Categories](design/07-categories.md) | Rules, merchant memory, financial-coach import | `domain/categorize.py`, `domain/fincoach_import.py` |
 | [08 Transfers & summary](design/08-transfers.md) | What isn't spending; the monthly summary | `domain/transfers.py`, `analytics/spending.py` |
@@ -42,7 +42,7 @@ backend/app/
   gmail/                       Google only: oauth, client, sync (per account), jobs (all accounts), sources
   backup/                      Drive backup: Drive client, retention, worker cycle, restore preparation, state
   ingest/                      run a parser on an email or an upload and record the outcome
-  parsers/                     bank, cas*, nps, wint, groww, fincoach: read documents, no domain imports;
+  parsers/                     bank, amazon_pay, cas*, nps, wint, groww, fincoach: read documents, no domain imports;
                                pdf.py runs PDF reads in the child process of pdfsandbox/
   pdfsandbox/                  the limited child process that reads untrusted PDFs (imports nothing else of the app)
   market/                      price feeds
@@ -66,7 +66,7 @@ frontend/src/
 | Gmail | `/api/gmail/*`: connect, callback, status (`syncing`), accounts, sources, passwords, emails, `POST sync?backfill_days=` | 01 |
 | Imports | `POST /api/imports/{source}`, `/api/imports/broker/groww`, `/api/categories/import-fincoach` | 01, 03, 04, 07 |
 | Accounts & people | `/api/accounts` (list, patch nickname / owner / statement day, merge, debit-card nickname), `/api/people` | 02, 10 |
-| Transactions | `/api/transactions` (filters, `q`), `/api/transactions/summary`, `…/{id}/category`, `…/{id}/notes`, `/api/categories`, `POST /api/categories/refresh` | 07, 10 |
+| Transactions | `/api/transactions` (filters, `q`), `/api/transactions/summary`, `…/{id}/category`, `…/{id}/notes`, `…/{id}/excluded`, `DELETE …/{id}`, `/api/categories`, `POST /api/categories/refresh` | 07, 10 |
 | Cards | `/api/cards`, `/api/cards/{id}/cycles` | 10 |
 | Overview | `/api/overview`, `/api/overview/accounts` (the account choice) | 09, 10 |
 | Spending | `/api/spending/summary`, `/api/spending/trend` | 08 |

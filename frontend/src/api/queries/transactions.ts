@@ -84,6 +84,21 @@ export function useSetCategory() {
   });
 }
 
+/** Reports, totals and the overview all change when a transaction stops counting. */
+export function useSetExcluded() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, excluded }: { id: number; excluded: boolean }) =>
+      unwrap(
+        api.PUT("/api/transactions/{txn_id}/excluded", {
+          params: { path: { txn_id: id } },
+          body: { excluded },
+        }),
+      ),
+    onSuccess: () => invalidate(client, categoryDependents),
+  });
+}
+
 /** A note can be searched for, so lists and totals reload after it's saved. */
 export function useSetNotes() {
   const client = useQueryClient();
@@ -105,6 +120,16 @@ export function useRenameMerchant() {
         api.PUT("/api/transactions/{txn_id}/merchant", { params: { path: { txn_id: id } }, body: { name } }),
       ),
     onSuccess: () => invalidate(client, [keys.transactions, keys.transactionSummaries]),
+  });
+}
+
+/** A deleted transaction leaves every list, count and report, and a card's spend. */
+export function useDeleteTransaction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      unwrap(api.DELETE("/api/transactions/{txn_id}", { params: { path: { txn_id: id } } })),
+    onSuccess: () => invalidate(client, [...categoryDependents, keys.cards]),
   });
 }
 

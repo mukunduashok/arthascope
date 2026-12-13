@@ -1,6 +1,6 @@
 # Design 05 — Bank and card alerts
 
-Status: **v1 — implemented (parser version 9)**
+Status: **v1 — implemented (parser version 10)**
 
 ## Approach: rules first, review the rest
 
@@ -42,6 +42,35 @@ result accepted only if the amount appears in the email; your corrections go to 
 | `cub_account` | Savings No XXXXXXXX12 debited with INR 2000.00 towards … on 01-OCT-2026.Avl Bal … |
 | `icici_account` | Your ICICI Bank Account XX123 has been credited with INR 512 on 30-Sep-26. Info: … |
 
+## Amazon Pay balance (`parsers/amazon_pay.py`, source `amazon_pay`)
+
+Mails from `no-reply@amazonpay.in` about the Amazon Pay balance (Shopping Voucher, Gift Card, Wallet), which no
+bank alert covers. One wallet account **Amazon Pay Balance** per mailbox (owner = the mailbox's owner).
+
+| Mail | Recorded as |
+|---|---|
+| "₹X was paid on Amazon.in" (Thanks for using Amazon Vouchers / Amazon Pay Balance) | debit, date = order date, reference = order id |
+| "₹X added to your Amazon Pay Wallet" | credit, date = order date (the bank debit that funded it pairs with it as a transfer, design 08) |
+| "Received Amount … ₹X" (refund voucher / gift card, cashback, monthly reward points), older "Cashback added to Amount …" | credit, date = day received, reference = reference or gift card id |
+
+"Updated Amazon Pay Balance ₹X", when the mail has it, becomes a `balance_snapshot` (so the balance is as of
+that mail, not live). Bill payments, recharges, ticket mails, declined payments and marketing are not read.
+A mail with "Paid on Amount", "was Approved", "Received Amount", "You have added" or "successfully initiated"
+whose layout is not known fails with `UnknownTemplateError` for review, like the bank templates.
+
+Payments to merchants through Amazon Pay ("Your payment of ₹X to SWIGGY was successful", reference = the
+Amazon Pay transaction id) and their refunds ("Your refund of ₹X for … is successfully initiated", the eligible
+refund amount) are read too, on the same account, but **the mail does not say what paid for it**. When it was UPI
+or a card, the bank sends its own alert and the same money is listed twice. The two cannot be matched reliably
+(no shared reference, only a similar amount, date and merchant name), so both are kept and you delete or mark
+one **Not an expense** on the Transactions page. Reading both is chosen over guessing: a missing transaction is
+worse than one you can delete.
+
+Buying a voucher shows up as a bank debit. Mark it **Not an expense** on the Transactions page (design 07) and
+the spending is counted when the voucher is used, not twice. Refunds and cashback are credits and count as
+income unless marked **Not income**. A new source starts with the initial lookback; run a backfill on the Data
+page to read older mails.
+
 ## Storage
 
 - `cash_transaction` per alert: signed amount, date (+ time if given), counterparty, VPA, method
@@ -55,7 +84,19 @@ result accepted only if the amount appears in the email; your corrections go to 
 - Owner: a new account gets the owner of the mailbox its alert arrived in (`gmail_account.owner_id`, set on
   the Data page; setting it also fills accounts seen only in that mailbox).
 - Dedupe: `ref:<bank reference>` when the alert has one (also matches future statement imports), else
-  `gmail:<account>:<message id>`.
+  `gmail:<account>:<message id>`. Some references are reused: a monthly NACH mandate's UMRN is the same every
+  month, and a reversal carries the UPI reference of the original debit. When a row with that reference but another
+  date or amount is already stored, the new one is a different transaction and gets the key
+  `ref:<reference>:<date>:<amount>` (otherwise it would be dropped silently, as the monthly loan EMIs were).
+  Migration 0012 puts the emails that were `parsed` but stored nothing back to `pending`, so the first sync after
+  an upgrade reads them again and the lost transactions appear.
+- An alert without a reference that reached **two mailboxes** (SBI Card emails both the card holder and the
+  add-on holder, each copy with its own message id) is stored once: it is skipped when another mailbox's email
+  received within 5 minutes already produced the same account, date, amount and counterparty. A transaction you
+  deleted counts, so the other copy does not bring it back.
+- HDFC announces the same NACH debit twice: "… is deducted from your account … and added to ACH D- …" (not
+  read: it has no reference to match the second alert with, so reading both would record the debit twice) and
+  "… has been debited … towards … with UMRN …" (`hdfc_account`, which records it).
 - Balances in alerts → `balance_snapshot` (used for net worth).
 
 ## Done elsewhere

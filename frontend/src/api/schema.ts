@@ -1038,6 +1038,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/{txn_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Transaction
+         * @description Remove a transaction from every list and report. Syncing or re-importing the same email or file does
+         *     not bring it back.
+         */
+        delete: operations["delete_transaction_api_transactions__txn_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/{txn_id}/excluded": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Excluded
+         * @description Mark a transaction "not an expense" (a debit) or "not income" (a credit), e.g. the purchase of a
+         *     voucher whose spending is counted when you use it. Income and spending reports leave it out; it still
+         *     shows in lists, account and card totals.
+         */
+        put: operations["set_excluded_api_transactions__txn_id__excluded_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions/{txn_id}/notes": {
         parameters: {
             query?: never;
@@ -1378,6 +1421,11 @@ export interface components {
          * @enum {string}
          */
         EmailStatus: "parsed" | "failed" | "pending" | "needs_password" | "ignored" | "unverified";
+        /** ExcludedIn */
+        ExcludedIn: {
+            /** Excluded */
+            excluded: boolean;
+        };
         /** @enum {string} */
         FileKind: "stocks_orders" | "stocks_holdings" | "mf_orders" | "mf_holdings";
         /**
@@ -1847,6 +1895,8 @@ export interface components {
             payment_method: components["schemas"]["PaymentMethod"] | null;
             /** Notes */
             notes: string | null;
+            /** Excluded */
+            excluded: boolean;
         };
         /**
          * TransactionSummary
@@ -3501,6 +3551,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_transaction_api_transactions__txn_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txn_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_excluded_api_transactions__txn_id__excluded_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txn_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExcludedIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExcludedIn"];
                 };
             };
             /** @description Validation Error */

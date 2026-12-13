@@ -8,23 +8,30 @@ with `UnknownTemplateError`, so it shows up for review and is re-parsed when a t
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.time import IST
 from app.db.enums import AccountKind, InstitutionKind, PaymentMethod
-from app.db.models import Account, BalanceSnapshot, CashTransaction, GmailAccount, Institution
+from app.db.models import (
+    Account,
+    BalanceSnapshot,
+    CashTransaction,
+    Institution,
+    ProcessedEmail,
+)
 from app.domain import accounts, resolve
 from app.ingest.message import FetchedEmail
 from app.parsers.base import ParseContext, source_of
 from app.parsers.text import lines
 
-VERSION = "9"  # 2-5: SBI, balances, IMPS, UPI credits, CDM, ATM. 6-7: older (2024-25) HDFC layouts. 8: "added to" credits
+VERSION = "10"  # 2-5: SBI, balances, IMPS, UPI credits, CDM, ATM. 6-7: older (2024-25) HDFC layouts. 8: "added to" credits
 # 9: RuPay "Paid to", SBI Card reversals, SBI TD closure, more 2025 HDFC layouts
+# 10: reused references (NACH UMRN, reversals) no longer drop alerts; an alert sent to two mailboxes is stored once
 
 HDFC, SBI, SBI_CARD, ICICI, CUB = (
     "HDFC BANK",
@@ -489,13 +496,6 @@ def read_balance(email: FetchedEmail) -> tuple[str, str, datetime, Decimal] | No
     return None
 
 
-def _mailbox_owner(ctx: ParseContext) -> int | None:
-    """Owner of the Gmail mailbox the email came from."""
-    if ctx.mailbox_id is None:
-        return None
-    return ctx.session.scalar(select(GmailAccount.owner_id).where(GmailAccount.id == ctx.mailbox_id))
-
-
 def _account(ctx: ParseContext, bank_name: str, kind: AccountKind, suffix: str) -> int:
     s = ctx.session
     bank = resolve.institution(s, bank_name, InstitutionKind.BANK)
@@ -505,7 +505,7 @@ def _account(ctx: ParseContext, bank_name: str, kind: AccountKind, suffix: str) 
         kind=kind,
         identifier=suffix,
         name=f"{bank.name.title()} {label} ••{suffix}",
-        owner_id=_mailbox_owner(ctx),
+        owner_id=accounts.mailbox_owner(s, ctx.mailbox_id),
         institution_id=bank.id,
     )
     return account.id
@@ -556,35 +556,46 @@ def _debit_card_account(ctx: ParseContext, bank_name: str, card_suffix: str) -> 
     return _account(ctx, bank_name, AccountKind.SAVINGS, f"card-{card_suffix}")
 
 
+# One alert sent to two mailboxes (e.g. a card's holder and add-on holder) arrives within seconds.
+_SAME_ALERT_WINDOW = timedelta(minutes=5)
+
+
+def _sent_to_another_mailbox(ctx: ParseContext, account_id: int, alert: Alert, received_at: datetime) -> bool:
+    """Alerts without a reference are told apart by their email, so the copy that reached another mailbox
+    would be stored again. Deleted transactions count, so a deleted one does not come back."""
+    if alert.reference or ctx.mailbox_id is None:
+        return False
+    other = ctx.session.scalar(
+        select(CashTransaction.id)
+        .join(
+            ProcessedEmail,
+            func.concat(ProcessedEmail.account_id, ":", ProcessedEmail.gmail_id)
+            == CashTransaction.source_ref,
+        )
+        .where(
+            CashTransaction.account_id == account_id,
+            CashTransaction.occurred_on == alert.on,
+            CashTransaction.amount == alert.amount,
+            CashTransaction.counterparty.is_not_distinct_from(alert.counterparty),
+            CashTransaction.reference.is_(None),
+            ProcessedEmail.account_id != ctx.mailbox_id,
+            ProcessedEmail.received_at.between(
+                received_at - _SAME_ALERT_WINDOW, received_at + _SAME_ALERT_WINDOW
+            ),
+        )
+        .limit(1)
+    )
+    return other is not None
+
+
 def _store(ctx: ParseContext, email: FetchedEmail, alert: Alert) -> None:
     s: Session = ctx.session
     if alert.debit_card:
         account_id = _debit_card_account(ctx, alert.bank, alert.account_suffix)
     else:
         account_id = _account(ctx, alert.bank, alert.account_kind, alert.account_suffix)
-    who = alert.counterparty or alert.vpa
-    verb = "from" if alert.amount > 0 else "to"
-    s.execute(
-        insert(CashTransaction)
-        .values(
-            account_id=account_id,
-            occurred_on=alert.on,
-            occurred_at=alert.at,
-            amount=alert.amount,
-            description=f"{(alert.method or 'txn').upper()} {verb} {who}"[:500] if who else alert.template,
-            raw_description=alert.sentence,
-            counterparty=alert.counterparty,
-            counterparty_vpa=alert.vpa,
-            payment_method=alert.method,
-            reference=alert.reference,
-            balance_after=alert.balance,
-            source=source_of(ctx.source_ref),
-            source_ref=ctx.source_ref,
-            # A bank reference identifies the transaction across sources; otherwise the email does.
-            dedupe_key=f"ref:{alert.reference}" if alert.reference else f"gmail:{ctx.source_ref}",
-        )
-        .on_conflict_do_nothing()
-    )
+    if not _sent_to_another_mailbox(ctx, account_id, alert, email.received_at):
+        _store_transaction(ctx, account_id, alert)
     if alert.balance is not None:
         s.execute(
             insert(BalanceSnapshot)
@@ -597,3 +608,43 @@ def _store(ctx: ParseContext, email: FetchedEmail, alert: Alert) -> None:
             )
             .on_conflict_do_nothing()
         )
+
+
+def _store_transaction(ctx: ParseContext, account_id: int, alert: Alert) -> None:
+    s: Session = ctx.session
+    who = alert.counterparty or alert.vpa
+    verb = "from" if alert.amount > 0 else "to"
+    row = {
+        "account_id": account_id,
+        "occurred_on": alert.on,
+        "occurred_at": alert.at,
+        "amount": alert.amount,
+        "description": f"{(alert.method or 'txn').upper()} {verb} {who}"[:500] if who else alert.template,
+        "raw_description": alert.sentence,
+        "counterparty": alert.counterparty,
+        "counterparty_vpa": alert.vpa,
+        "payment_method": alert.method,
+        "reference": alert.reference,
+        "balance_after": alert.balance,
+        "source": source_of(ctx.source_ref),
+        "source_ref": ctx.source_ref,
+    }
+    # A bank reference identifies the transaction across sources; otherwise the email does.
+    key = f"ref:{alert.reference}" if alert.reference else f"gmail:{ctx.source_ref}"
+    if _insert(s, row | {"dedupe_key": key}) or not alert.reference:
+        return
+    # Some references are reused (a monthly NACH mandate's UMRN, the UPI reference of a reversal): a stored
+    # row with another date or amount means this is a different transaction, so its key says which.
+    stored = s.execute(
+        select(CashTransaction.occurred_on, CashTransaction.amount).where(
+            CashTransaction.account_id == account_id, CashTransaction.dedupe_key == key
+        )
+    ).one()
+    if tuple(stored) != (alert.on, alert.amount):
+        _insert(s, row | {"dedupe_key": f"{key}:{alert.on.isoformat()}:{alert.amount}"})
+
+
+def _insert(session: Session, row: dict[str, object]) -> bool:
+    """Add the transaction; False if one with the same account and dedupe key is already stored."""
+    stmt = insert(CashTransaction).values(row).on_conflict_do_nothing().returning(CashTransaction.id)
+    return session.scalar(stmt) is not None

@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import Account, CashTransaction, Category, Merchant
+from app.analytics import spending
+from app.db.models import Account, CashTransaction, Category, Instrument, InvestmentTransaction, Merchant
 from app.db.session import get_session
 from app.domain import categorize
 from app.domain.categorize import CategoryScope
@@ -315,3 +316,79 @@ def test_category_counts_leave_out_deleted_transactions(session_factory: session
     finally:
         app.dependency_overrides.clear()
     assert counts == {"Groceries": 1}
+
+
+def test_delete_transaction_hides_it_everywhere_and_frees_its_investments(
+    session_factory: sessionmaker[Session],
+) -> None:
+    with session_factory() as s:
+        a = Account(kind="savings", name="HDFC", identifier="1", details={})
+        s.add(a)
+        s.flush()
+        gone, kept = txn(s, a.id, "-10", "KABEER"), txn(s, a.id, "-20", "KABEER")
+        fund = Instrument(kind="mutual_fund", name="Fund", asset_class="equity", terms={})
+        s.add(fund)
+        s.flush()
+        sip = InvestmentTransaction(
+            account_id=a.id,
+            instrument_id=fund.id,
+            trade_date=date(2026, 11, 1),
+            kind="buy",
+            amount=Decimal(10),
+            cash_transaction_id=gone.id,
+        )
+        s.add(sip)
+        s.commit()
+        gone_id, kept_id, sip_id = gone.id, kept.id, sip.id
+
+    def override() -> Iterator[Session]:
+        with session_factory() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = override
+    try:
+        with TestClient(app) as client:
+            assert client.delete(f"/api/transactions/{gone_id}").status_code == 204
+            assert client.delete(f"/api/transactions/{gone_id}").status_code == 404  # already deleted
+            assert client.put(f"/api/transactions/{gone_id}/notes", json={"notes": "x"}).status_code == 404
+            assert client.delete("/api/transactions/999").status_code == 404
+            assert [t["id"] for t in client.get("/api/transactions").json()] == [kept_id]
+            assert client.get("/api/transactions/summary").json()["money_out"] == "20.00"
+    finally:
+        app.dependency_overrides.clear()
+    with session_factory() as s:
+        assert s.get_one(InvestmentTransaction, sip_id).cash_transaction_id is None
+
+
+def test_a_transaction_marked_not_counted_leaves_the_reports_but_not_the_list(
+    session_factory: sessionmaker[Session],
+) -> None:
+    with session_factory() as s:
+        a = Account(kind="savings", name="HDFC", identifier="1", details={})
+        s.add(a)
+        s.flush()
+        voucher, lunch = txn(s, a.id, "-10000", "AMAZON PAY"), txn(s, a.id, "-200", "CAFE")
+        s.commit()
+        voucher_id, lunch_id = voucher.id, lunch.id
+
+    def override() -> Iterator[Session]:
+        with session_factory() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = override
+    try:
+        with TestClient(app) as client:
+            put = client.put(f"/api/transactions/{voucher_id}/excluded", json={"excluded": True})
+            assert put.json() == {"excluded": True}
+            assert client.put("/api/transactions/999/excluded", json={"excluded": True}).status_code == 404
+            listed = {t["id"]: t["excluded"] for t in client.get("/api/transactions").json()}
+            assert listed == {voucher_id: True, lunch_id: False}
+            summary = client.get("/api/transactions/summary").json()
+            assert (summary["money_out"], summary["moved"]) == ("10200.00", "10000.00")
+    finally:
+        app.dependency_overrides.clear()
+    with session_factory() as s:
+        month = spending.month_summary(s, date(2026, 11, 1))
+        assert month.spending == Decimal(200)
+        s.get_one(CashTransaction, voucher_id).exclude_from_reports = False
+        assert spending.month_summary(s, date(2026, 11, 1)).spending == Decimal(10200)

@@ -43,7 +43,7 @@ Transactions page (filter "Uncategorised only").
 
 ## API
 
-- `GET /api/categories` (with transaction counts), `GET /api/transactions?uncategorised=true&since=…&q=…` (filters, search; design 10), `GET /api/transactions/summary` (totals for the same filters), `PUT /api/transactions/{id}/notes`
+- `GET /api/categories` (with transaction counts), `GET /api/transactions?uncategorised=true&since=…&q=…` (filters, search; design 10), `GET /api/transactions/summary` (totals for the same filters), `PUT /api/transactions/{id}/notes`, `PUT /api/transactions/{id}/excluded` `{excluded}` ("Not an expense" for a debit, "Not income" for a credit: sets `exclude_from_reports`, so the income and spending reports and the monthly trend leave it out, e.g. the purchase of a voucher whose spending is counted when it is used; it stays in lists and account and card totals, and the list totals count it with "transfers, investments and …" as not counted), `DELETE /api/transactions/{id}` (soft delete: sets `deleted_at`, so lists, reports and card spend leave it out and a sync or re-import never brings it back; investments matched to it are freed; 404 if already deleted)
 - `PUT /api/transactions/{id}/category` `{category_id, scope}` — `scope` is `this` (default), `past`, `future`
   or `all`; returns `{other_transactions_updated}`
 - `POST /api/categories/refresh` — re-runs merchant linking, rules and transfer detection over all history.

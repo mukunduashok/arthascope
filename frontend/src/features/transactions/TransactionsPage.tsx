@@ -47,7 +47,7 @@ export default function TransactionsPage() {
     <>
       <PageHeader
         title="Transactions"
-        subtitle="Change a category or add a note and it's saved straight away"
+        subtitle="Change a category, add a note or delete a transaction; it's saved straight away"
       />
 
       <Card bodyClassName="p-0">

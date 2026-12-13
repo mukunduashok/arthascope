@@ -1,6 +1,7 @@
 """Bank alert tests: one synthetic email per template, copying real layouts (values made up)."""
 
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -9,7 +10,15 @@ from sqlalchemy.orm import Session
 
 from app.core.crypto import Cipher
 from app.core.time import IST
-from app.db.models import Account, BalanceSnapshot, CashTransaction, GmailAccount, Person
+from app.db.models import (
+    Account,
+    BalanceSnapshot,
+    CashTransaction,
+    EmailSource,
+    GmailAccount,
+    Person,
+    ProcessedEmail,
+)
 from app.ingest.message import FetchedEmail
 from app.parsers import ParseContext, bank
 
@@ -591,3 +600,69 @@ def test_older_hdfc_layouts(row: str, expected: tuple[object, ...]) -> None:
     a = bank.read_alert(email("Alert", row))
     assert a is not None
     assert (a.template, a.account_kind, a.amount, a.counterparty, a.vpa, a.reference) == expected
+
+
+def _dated(mail: FetchedEmail, gmail_id: str, received_at: datetime) -> FetchedEmail:
+    return replace(mail, gmail_id=gmail_id, received_at=received_at)
+
+
+def test_a_reused_reference_does_not_drop_the_next_alert(session: Session, ctx: ParseContext) -> None:
+    emi = "Rs.15388.00 has been debited from HDFC Bank Account Number XXXXXXXXXX4321 towards UNION BANK OF INDIA/1234567890 with UMRN HDFC0000000000000001 on {}."
+    emails = [email("Account update", emi.format(day)) for day in ("13-Oct-2026", "13-Nov-2026")]
+    reversal = "Rs.150.00 has been credited to your credit card ending with 2204 as reversal of UPI trxn. dated 26-04-26 at TEST SNACKS (UPI Ref No. 43867400000)"
+    debit = "Rs.150.00 spent on your SBI Credit Card ending 2204 at TEST SNACKS on 26-04-26 via UPI (Ref No. 43867400000)"
+    emails += [email("Alert", debit), email("Alert", reversal)]
+    for mail in [*emails, *emails]:  # a second read of the same emails adds nothing
+        assert bank.parse(mail, ctx) is True
+    session.flush()
+
+    rows = session.execute(
+        select(CashTransaction.occurred_on, CashTransaction.amount).order_by(
+            CashTransaction.occurred_on, CashTransaction.amount
+        )
+    ).all()
+    assert [tuple(r) for r in rows] == [
+        (date(2026, 4, 26), Decimal(-150)),
+        (date(2026, 4, 26), Decimal(150)),
+        (date(2026, 10, 13), Decimal(-15388)),
+        (date(2026, 11, 13), Decimal(-15388)),
+    ]
+
+
+def test_an_alert_sent_to_two_mailboxes_is_stored_once(session: Session, cipher: Cipher) -> None:
+    session.add_all(
+        [
+            GmailAccount(id=1, email="me@example.com", refresh_token_enc=b"x"),
+            GmailAccount(id=2, email="spouse@example.com", refresh_token_enc=b"x"),
+            EmailSource(name="bank_alerts", senders=[], parser="bank_alert"),
+        ]
+    )
+    session.flush()
+    spend = "Rs.207.00 spent on your SBI Credit Card ending 2100 at SHOP on 20-11-26."
+    base = email("Transaction Alert", spend)
+    received = base.received_at
+
+    def deliver(mailbox: int, gmail_id: str, at: datetime) -> None:
+        mail = _dated(base, gmail_id, at)
+        session.add(
+            ProcessedEmail(
+                account_id=mailbox, gmail_id=gmail_id, source="bank_alerts", received_at=at, status="parsed"
+            )
+        )
+        bank.parse(mail, ParseContext(session, [], f"{mailbox}:{gmail_id}", cipher, mailbox))
+        session.flush()
+
+    deliver(1, "a1", received)
+    deliver(2, "b1", received + timedelta(seconds=3))  # the same alert for the other cardholder
+    deliver(1, "a2", received + timedelta(hours=2))  # the same purchase again later is a new one
+    assert session.scalars(select(CashTransaction.source_ref).order_by(CashTransaction.id)).all() == [
+        "1:a1",
+        "1:a2",
+    ]
+
+    first = session.scalars(select(CashTransaction)).first()
+    assert first is not None
+    first.deleted_at = received
+    session.flush()
+    deliver(2, "b2", received + timedelta(seconds=1))  # a deleted transaction does not come back
+    assert session.scalar(select(func.count()).select_from(CashTransaction)) == 2

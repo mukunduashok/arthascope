@@ -8,8 +8,8 @@ type Props = { summary: UseQueryResult<Schemas["TransactionSummary"]>; filtered:
 
 /**
  * Money in, out and net of everything the filters match. With no filter that is all history, so it says
- * so; transfers and investments are inside the totals (they move money, they aren't spending) and are
- * called out separately, so the figures can be read without double counting.
+ * so; transfers, investments and transactions you marked as not counted are inside the totals (they aren't
+ * spending or income) and are called out separately, so the figures can be read without double counting.
  */
 export function Totals({ summary, filtered }: Props) {
   const { money } = useFormat();
@@ -47,7 +47,8 @@ export function Totals({ summary, filtered }: Props) {
           </dl>
           {Number(s.moved) > 0 && (
             <p className="mt-1.5 text-xs text-muted">
-              Includes {money(s.moved)} of transfers and investments.
+              Includes {money(s.moved)} of transfers, investments and transactions marked as not an expense or
+              not income.
               {!filtered && " Pick a date range or category to see spending only."}
             </p>
           )}

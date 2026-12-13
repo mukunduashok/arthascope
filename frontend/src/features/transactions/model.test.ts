@@ -14,6 +14,7 @@ const txn = (id: number, occurred_on: string): Schemas["TransactionOut"] => ({
   category_source: null,
   payment_method: null,
   notes: null,
+  excluded: false,
 });
 
 describe("byDay", () => {

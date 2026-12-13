@@ -5,11 +5,12 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Select, case, func, or_, select
+from sqlalchemy.orm import Session
 
 from app.api.deps import SessionDep, get_or_404
 from app.db.enums import CategoryKind, CategorySource, PaymentMethod
 from app.db.models import Account, CashTransaction, Category, Merchant
-from app.domain import categorize, transfers
+from app.domain import categorize, transactions, transfers
 
 router = APIRouter(prefix="/api", tags=["transactions"])
 
@@ -35,6 +36,7 @@ class TransactionOut(BaseModel):
     category_source: CategorySource | None
     payment_method: PaymentMethod | None
     notes: str | None
+    excluded: bool  # you marked it "not an expense" / "not income": reports leave it out
 
 
 class TransactionFilter(BaseModel):
@@ -54,7 +56,7 @@ class TransactionSummary(BaseModel):
     money_in: Decimal
     money_out: Decimal  # positive
     net: Decimal
-    moved: Decimal  # transfers and investments among them (both directions), as a positive amount
+    moved: Decimal  # transfers, investments and ones you marked as not counted (both directions), positive
 
 
 class NotesIn(BaseModel):
@@ -64,6 +66,10 @@ class NotesIn(BaseModel):
     @classmethod
     def _blank_is_none(cls, v: str | None) -> str | None:
         return (v or "").strip() or None
+
+
+class ExcludedIn(BaseModel):
+    excluded: bool
 
 
 class MerchantNameIn(BaseModel):
@@ -181,6 +187,7 @@ def list_transactions(
             category_source=t.category_source,
             payment_method=t.payment_method,
             notes=t.notes,
+            excluded=t.exclude_from_reports,
         )
         for t, account, merchant, category in rows
     ]
@@ -192,7 +199,11 @@ def summarise_transactions(
 ) -> TransactionSummary:
     """Money in, money out and net of everything the filters match (all history when there are none)."""
     amount = CashTransaction.amount
-    moved = or_(CashTransaction.counter_account_id.isnot(None), Category.kind.in_(_MOVED_KINDS))
+    moved = or_(
+        CashTransaction.counter_account_id.isnot(None),
+        Category.kind.in_(_MOVED_KINDS),
+        CashTransaction.exclude_from_reports.is_(True),
+    )
     zero = Decimal(0)
     query = _matching(
         _JOINED.with_only_columns(
@@ -213,10 +224,36 @@ def summarise_transactions(
     )
 
 
+def _live_transaction(session: Session, txn_id: int) -> CashTransaction:
+    txn = get_or_404(session, CashTransaction, txn_id, "transaction")
+    if txn.deleted_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown transaction")
+    return txn
+
+
+@router.delete("/transactions/{txn_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_transaction(txn_id: int, session: SessionDep) -> None:
+    """Remove a transaction from every list and report. Syncing or re-importing the same email or file does
+    not bring it back."""
+    transactions.delete_transaction(session, _live_transaction(session, txn_id))
+    session.commit()
+
+
+@router.put("/transactions/{txn_id}/excluded")
+def set_excluded(txn_id: int, body: ExcludedIn, session: SessionDep) -> ExcludedIn:
+    """Mark a transaction "not an expense" (a debit) or "not income" (a credit), e.g. the purchase of a
+    voucher whose spending is counted when you use it. Income and spending reports leave it out; it still
+    shows in lists, account and card totals."""
+    txn = _live_transaction(session, txn_id)
+    txn.exclude_from_reports = body.excluded
+    session.commit()
+    return ExcludedIn(excluded=txn.exclude_from_reports)
+
+
 @router.put("/transactions/{txn_id}/notes")
 def set_notes(txn_id: int, body: NotesIn, session: SessionDep) -> NotesIn:
     """Your note on a transaction; empty or null removes it. Re-reading the email never overwrites it."""
-    txn = get_or_404(session, CashTransaction, txn_id, "transaction")
+    txn = _live_transaction(session, txn_id)
     txn.notes = body.notes
     session.commit()
     return NotesIn(notes=txn.notes)
@@ -226,7 +263,7 @@ def set_notes(txn_id: int, body: NotesIn, session: SessionDep) -> NotesIn:
 def set_merchant_name(txn_id: int, body: MerchantNameIn, session: SessionDep) -> MerchantNameOut:
     """Your name for who this transaction was with, e.g. instead of "UPI to ******0000@ybl". It is the
     merchant's name, so every transaction of that merchant shows it, and so do future ones."""
-    txn = get_or_404(session, CashTransaction, txn_id, "transaction")
+    txn = _live_transaction(session, txn_id)
     count = categorize.rename_merchant(session, txn, body.name)
     session.commit()
     return MerchantNameOut(name=body.name, transactions=count)
@@ -238,7 +275,7 @@ def set_category(txn_id: int, body: CategoryIn, session: SessionDep) -> dict[str
     (none), `past` (earlier ones), `future` (later and new ones; the merchant remembers it from this date)
     or `all`.
     Ones you set yourself are never changed."""
-    txn = get_or_404(session, CashTransaction, txn_id, "transaction")
+    txn = _live_transaction(session, txn_id)
     if body.category_id is not None and session.get(Category, body.category_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown category")
     changed = categorize.set_category(session, txn, body.category_id, scope=body.scope)

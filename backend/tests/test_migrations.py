@@ -48,7 +48,7 @@ def test_migrations_match_models_and_downgrade_cleanly(
             seeded = conn.scalar(text("SELECT count(*) FROM email_source"))
         eng.dispose()
         assert diff == []
-        assert seeded == 6
+        assert seeded == 7
         command.downgrade(cfg, "base")
     finally:
         get_settings.cache_clear()
@@ -76,3 +76,49 @@ def test_app_role_can_change_rows_but_not_the_schema(engine: Engine) -> None:
         with engine.begin() as conn:
             conn.execute(text(f"DROP OWNED BY {role}"))
             conn.execute(text(f"DROP ROLE {role}"))
+
+
+def test_dropped_bank_alerts_are_read_again(empty_db_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARTHASCOPE_DATABASE_URL", empty_db_url)
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    eng = create_engine(empty_db_url)
+    try:
+        command.upgrade(cfg, "0011")
+        with eng.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO gmail_account (email, refresh_token_enc, status)"
+                    " VALUES ('a@x.com', 'x', 'active')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO account (kind, name, currency, details) VALUES ('savings', 'A', 'INR', '{}')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO cash_transaction (account_id, occurred_on, amount, currency, description,"
+                    " source, source_ref, exclude_from_reports, locked) SELECT id, '2026-11-13', -1, 'INR',"
+                    " 'x', 'gmail', '1:stored', false, false FROM account"
+                )
+            )
+            for gmail_id in ("stored", "dropped"):
+                conn.execute(
+                    text(
+                        "INSERT INTO processed_email (account_id, gmail_id, source, received_at, status,"
+                        " parser_version) SELECT 1, :g, 'bank_alerts', now(), 'parsed', '9'"
+                        " FROM gmail_account"
+                    ),
+                    {"g": gmail_id},
+                )
+        command.upgrade(cfg, "head")
+        with eng.connect() as conn:
+            rows = conn.execute(text("SELECT gmail_id, status, parser_version FROM processed_email")).all()
+        assert sorted(tuple(r) for r in rows) == [("dropped", "pending", None), ("stored", "parsed", "9")]
+    finally:
+        eng.dispose()
+        get_settings.cache_clear()

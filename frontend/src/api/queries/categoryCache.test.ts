@@ -15,6 +15,7 @@ const txn = (id: number, category: string | null): Schemas["TransactionOut"] => 
   category_source: "rule",
   payment_method: null,
   notes: null,
+  excluded: false,
 });
 
 const pages = (): TransactionPages => ({
