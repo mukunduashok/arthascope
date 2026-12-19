@@ -5,7 +5,7 @@ import type { Schemas } from "@/api/client";
 import { useDeleteTransaction, useSetExcluded } from "@/api/queries/transactions";
 import { Money } from "@/components/ui/Money";
 import { cn } from "@/lib/cn";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 import { CategorySelect } from "./CategorySelect";
 import { MerchantNameEditor } from "./MerchantNameEditor";
 import { NoteEditor } from "./NoteEditor";

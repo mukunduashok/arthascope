@@ -5,7 +5,7 @@ import { useDeletePassword, usePasswords, useSavePassword } from "@/api/queries/
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { QueryBoundary } from "@/components/ui/QueryBoundary";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 
 /** PDF passwords are write-only: the API only ever returns their labels. */
 export function Passwords({ sources }: { sources: string[] }) {

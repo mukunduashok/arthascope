@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import SESSION_COOKIE, CipherDep, SessionDep, SettingsDep
+from app.api.deps import SESSION_COOKIE, CipherDep, OAuthDep, SessionDep, SettingsDep
 from app.backup import state
 from app.backup.drive import SCOPES, GoogleDriveStore, account_email
 from app.backup.job import REQUEST
@@ -20,7 +20,7 @@ from app.backup.restore import RestoreError, RestoreSessions, prepare
 from app.backup.schema import code_head
 from app.db.models import GmailAccount
 from app.domain import auth
-from app.gmail.oauth import OAuthService, OAuthStateError
+from app.gmail.oauth import OAuthStateError
 
 log = logging.getLogger(__name__)
 WARN_AFTER = timedelta(days=2)
@@ -30,17 +30,11 @@ router = APIRouter(prefix="/api/backup", tags=["backup"])
 public = APIRouter(prefix="/api/backup", tags=["backup"])
 
 
-def _oauth(request: Request) -> OAuthService:
-    service: OAuthService = request.app.state.oauth
-    return service
-
-
 def _restore_sessions(request: Request) -> RestoreSessions:
     sessions: RestoreSessions = request.app.state.restore_sessions
     return sessions
 
 
-OAuthDep = Annotated[OAuthService, Depends(_oauth)]
 RestoreSessionsDep = Annotated[RestoreSessions, Depends(_restore_sessions)]
 
 

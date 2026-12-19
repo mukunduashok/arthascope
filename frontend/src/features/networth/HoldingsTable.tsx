@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
 import { EmptyState } from "@/components/ui/States";
 import { holdingTypeColor } from "@/lib/colors";
-import { formatDate, formatPercent, label, toNumber } from "@/lib/format";
+import { formatDate } from "@/lib/dates";
+import { formatPercent, toNumber } from "@/lib/format";
+import { label } from "@/lib/labels";
 import { useFormat } from "@/lib/useFormat";
 import { holdingKey } from "./model";
 

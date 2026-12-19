@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/Card";
 import { Amount } from "@/components/ui/Money";
 import { QueryBoundary } from "@/components/ui/QueryBoundary";
 import { EmptyState } from "@/components/ui/States";
-import { daysAgo, formatDate } from "@/lib/format";
+import { daysAgo, formatDate } from "@/lib/dates";
 import { cycleLink, daysLeft } from "./model";
 
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);

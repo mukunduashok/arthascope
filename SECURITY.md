@@ -22,5 +22,5 @@ supported.
 
 - Run it on a machine you trust. The app asks for a 6-digit PIN (set on first run) and optionally a passkey, but it is built for one owner on a
   trusted machine: keep the port on `127.0.0.1` and use Tailscale Serve for remote access, never a public port or Funnel.
-  A forgotten PIN is reset on the host: `docker compose exec api python -m app.auth reset-pin`.
+  A forgotten PIN is reset on the host: `docker compose exec api python -m app.cli reset-pin`.
 - Keep `.env` private and back up `ARTHASCOPE_ENCRYPTION_KEY` separately from the database.

@@ -1,20 +1,19 @@
 from datetime import date
-from decimal import Decimal, InvalidOperation
-from typing import Annotated, Any
+from decimal import Decimal
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import Select, case, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.analytics import transactions as listing
 from app.api.deps import SessionDep, get_or_404
 from app.db.enums import CategoryKind, CategorySource, PaymentMethod
-from app.db.models import Account, CashTransaction, Category, Merchant
+from app.db.models import Account, CashTransaction, Category
 from app.domain import categorize, transactions, transfers
 
 router = APIRouter(prefix="/api", tags=["transactions"])
-
-_MOVED_KINDS = (CategoryKind.TRANSFER, CategoryKind.INVESTMENT)
 
 
 class CategoryOut(BaseModel):
@@ -111,56 +110,6 @@ def list_categories(session: SessionDep, owner_id: int | None = None) -> list[Ca
     ]
 
 
-def _as_amount(word: str) -> Decimal | None:
-    """The word as a rupee amount ("1,500", "99.5"), if it is one."""
-    try:
-        number = Decimal(word.replace(",", ""))
-    except InvalidOperation:
-        return None
-    return number if number.is_finite() else None
-
-
-def _matching(query: Select[Any], f: TransactionFilter) -> Select[Any]:
-    """Restrict a query over transactions joined with Account, Merchant and Category to the filters."""
-    query = query.where(CashTransaction.deleted_at.is_(None))
-    if f.uncategorised:
-        query = query.where(CashTransaction.category_id.is_(None))
-    if f.category_id is not None:
-        query = query.where(CashTransaction.category_id == f.category_id)
-    if f.account_id is not None:
-        query = query.where(CashTransaction.account_id == f.account_id)
-    if f.owner_id is not None:
-        query = query.where(Account.owner_id == f.owner_id)
-    if f.since:
-        query = query.where(CashTransaction.occurred_on >= f.since)
-    if f.until:
-        query = query.where(CashTransaction.occurred_on <= f.until)
-    for word in (f.q or "").split():
-        matches = [
-            column.icontains(word, autoescape=True)
-            for column in (
-                CashTransaction.description,
-                CashTransaction.counterparty,
-                CashTransaction.counterparty_vpa,
-                CashTransaction.notes,
-                Merchant.display_name,
-                Category.name,
-            )
-        ]
-        if (number := _as_amount(word)) is not None:
-            matches.append(func.abs(CashTransaction.amount) == number)
-        query = query.where(or_(*matches))
-    return query
-
-
-_JOINED = (
-    select(CashTransaction)
-    .join(Account, CashTransaction.account_id == Account.id)
-    .outerjoin(Merchant, CashTransaction.merchant_id == Merchant.id)
-    .outerjoin(Category, CashTransaction.category_id == Category.id)
-)
-
-
 @router.get("/transactions")
 def list_transactions(
     session: SessionDep,
@@ -168,28 +117,23 @@ def list_transactions(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[TransactionOut]:
-    query = _matching(_JOINED.add_columns(Account, Merchant.display_name, Category.name), filters)
-    rows = session.execute(
-        query.order_by(CashTransaction.occurred_on.desc(), CashTransaction.id.desc())
-        .limit(limit)
-        .offset(offset)
-    )
+    rows = listing.search(session, listing.Filter(**filters.model_dump()), limit=limit, offset=offset)
     return [
         TransactionOut(
-            id=t.id,
-            occurred_on=t.occurred_on,
-            amount=t.amount,
-            description=t.description,
-            account_id=account.id,
-            account=account.display_name,
-            merchant=merchant,
-            category=category,
-            category_source=t.category_source,
-            payment_method=t.payment_method,
-            notes=t.notes,
-            excluded=t.exclude_from_reports,
+            id=r.txn.id,
+            occurred_on=r.txn.occurred_on,
+            amount=r.txn.amount,
+            description=r.txn.description,
+            account_id=r.account.id,
+            account=r.account.display_name,
+            merchant=r.merchant,
+            category=r.category,
+            category_source=r.txn.category_source,
+            payment_method=r.txn.payment_method,
+            notes=r.txn.notes,
+            excluded=r.txn.exclude_from_reports,
         )
-        for t, account, merchant, category in rows
+        for r in rows
     ]
 
 
@@ -198,29 +142,9 @@ def summarise_transactions(
     session: SessionDep, filters: Annotated[TransactionFilter, Query()]
 ) -> TransactionSummary:
     """Money in, money out and net of everything the filters match (all history when there are none)."""
-    amount = CashTransaction.amount
-    moved = or_(
-        CashTransaction.counter_account_id.isnot(None),
-        Category.kind.in_(_MOVED_KINDS),
-        CashTransaction.exclude_from_reports.is_(True),
-    )
-    zero = Decimal(0)
-    query = _matching(
-        _JOINED.with_only_columns(
-            func.count(),
-            func.coalesce(func.sum(case((amount > 0, amount), else_=zero)), zero),
-            func.coalesce(func.sum(case((amount < 0, -amount), else_=zero)), zero),
-            func.coalesce(func.sum(case((moved, func.abs(amount)), else_=zero)), zero),
-        ),
-        filters,
-    )
-    count, money_in, money_out, moved_total = session.execute(query).one()
+    s = listing.summarise(session, listing.Filter(**filters.model_dump()))
     return TransactionSummary(
-        transactions=count,
-        money_in=money_in,
-        money_out=money_out,
-        net=money_in - money_out,
-        moved=moved_total,
+        transactions=s.transactions, money_in=s.money_in, money_out=s.money_out, net=s.net, moved=s.moved
     )
 
 

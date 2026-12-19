@@ -9,6 +9,7 @@ from app.core.config import Settings, get_settings
 from app.core.crypto import Cipher
 from app.db.session import get_session
 from app.domain import auth
+from app.gmail.oauth import OAuthService
 
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -23,6 +24,14 @@ def _cipher(settings: SettingsDep) -> Cipher:
 
 
 CipherDep = Annotated[Cipher, Depends(_cipher)]
+
+
+def _oauth(request: Request) -> OAuthService:
+    service: OAuthService = request.app.state.oauth
+    return service
+
+
+OAuthDep = Annotated[OAuthService, Depends(_oauth)]
 
 
 def read_upload(file: UploadFile, limit: int) -> bytes:

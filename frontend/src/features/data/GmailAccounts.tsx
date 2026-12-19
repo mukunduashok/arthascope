@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/States";
-import { formatDate, formatRelative, label } from "@/lib/format";
+import { formatDate, formatRelative } from "@/lib/dates";
+import { label } from "@/lib/labels";
 
 const BACKFILL = [
   { days: 90, label: "3 months" },

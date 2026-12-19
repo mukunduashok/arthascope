@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Schemas } from "@/api/client";
 import { Button } from "@/components/ui/Button";
 import { accountLabel } from "@/lib/account";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 import { type FilterValues, groupByKind, isFiltered } from "./model";
 
 const SEARCH_DELAY_MS = 300;

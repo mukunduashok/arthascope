@@ -1,6 +1,8 @@
 import { entriesOf, type Schemas } from "@/api/client";
 import type { BarItem } from "@/components/ui/BarList";
-import { label, subtractDecimals, toNumber } from "@/lib/format";
+import { subtractDecimals } from "@/lib/decimal";
+import { toNumber } from "@/lib/format";
+import { label } from "@/lib/labels";
 
 /** One entry of a breakdown (by type, by owner…) before it is sized and coloured. */
 type Slice<K extends string = string> = { key: K; label: string; value: string };

@@ -32,7 +32,8 @@ export interface paths {
         put?: never;
         /**
          * Setup
-         * @description First run: choose the PIN. Refused once one exists (reset it from the host: `python -m app.auth`).
+         * @description First run: choose the PIN. Refused once one exists (reset it from the host:
+         *     `python -m app.cli reset-pin`).
          */
         post: operations["setup_api_auth_setup_post"];
         delete?: never;

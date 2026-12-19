@@ -46,13 +46,14 @@ Status: **implemented** (migration `0009`). The pages that show these are descri
 ## Transaction search, totals and notes
 
 - `GET /api/transactions` and `GET /api/transactions/summary` share one filter: `uncategorised`, `category_id`,
-  `account_id`, `owner_id`, `since`, `until`, `q`. The list adds `limit` / `offset`.
+  `account_id`, `owner_id`, `since`, `until`, `q`. The list adds `limit` / `offset`. Code: `analytics/transactions.py`
+  (`Filter`, `search`, `summarise`); the router maps the result onto its response models.
 - `q` is split on spaces; every word must match (AND). A word matches, case-insensitively and with `%` and `_`
   taken literally, any of: description, counterparty, UPI id, note, merchant name, category name; or, when it is
   a number ("1,500", "99.5"), the amount of either sign. No full-text index yet: fine at this size.
 - Summary: `transactions`, `money_in` (credits), `money_out` (debits, positive), `net`, and `moved`: the part
   (both directions) that is a transfer or investment (linked to an own account, or category kind Transfer /
-  Investment). Totals are over everything matching, not the page shown; with no filter that is all history.
+  Investment) or marked not counted (`exclude_from_reports`). Totals are over everything matching, not the page shown; with no filter that is all history.
   Spending and income proper are in `/api/spending/*`, which leave transfers out.
 - `cash_transaction.notes` (≤ 1000 characters) is set by `PUT /api/transactions/{id}/notes` `{notes}` (blank or
   null removes it). Parsers never write it, so re-reading an email keeps it. Notes are searchable.

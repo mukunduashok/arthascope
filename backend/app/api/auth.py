@@ -90,7 +90,8 @@ def get_status(request: Request, session: SessionDep) -> AuthStatus:
 
 @router.post("/setup")
 def setup(body: PinIn, request: Request, response: Response, session: SessionDep) -> AuthStatus:
-    """First run: choose the PIN. Refused once one exists (reset it from the host: `python -m app.auth`)."""
+    """First run: choose the PIN. Refused once one exists (reset it from the host:
+    `python -m app.cli reset-pin`)."""
     if auth.is_setup(session):
         raise HTTPException(status.HTTP_409_CONFLICT, "A PIN is already set")
     auth.set_pin(session, body.pin)

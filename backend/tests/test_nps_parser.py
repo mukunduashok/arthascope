@@ -140,8 +140,14 @@ def test_uploaded_full_history_statement_is_imported_once(
     session.flush()
     monkeypatch.setattr(nps, "_layout_pages", lambda _pdf, _pw: PAGES)
 
-    assert file_import.import_file(session, cipher, "nps", "nps.pdf", b"%PDF-1.7 a") == "imported"
-    assert file_import.import_file(session, cipher, "nps", "nps.pdf", b"%PDF-1.7 a") == "already_imported"
+    assert (
+        file_import.import_file(session, cipher, source_name="nps", filename="nps.pdf", content=b"%PDF-1.7 a")
+        == "imported"
+    )
+    assert (
+        file_import.import_file(session, cipher, source_name="nps", filename="nps.pdf", content=b"%PDF-1.7 a")
+        == "already_imported"
+    )
     sources = set(session.scalars(select(InvestmentTransaction.source)))
     assert sources == {"file"}
 
@@ -149,9 +155,14 @@ def test_uploaded_full_history_statement_is_imported_once(
         raise PasswordRequiredError
 
     monkeypatch.setattr(nps, "_layout_pages", locked)
-    assert file_import.import_file(session, cipher, "nps", "other.pdf", b"%PDF-1.7 b") == "needs_password"
+    assert (
+        file_import.import_file(
+            session, cipher, source_name="nps", filename="other.pdf", content=b"%PDF-1.7 b"
+        )
+        == "needs_password"
+    )
     with pytest.raises(file_import.FileImportError):
-        file_import.import_file(session, cipher, "nope", "x.pdf", b"%PDF-")
+        file_import.import_file(session, cipher, source_name="nope", filename="x.pdf", content=b"%PDF-")
 
 
 # 2025-26 monthly (financial-year-to-date) statement: the scheme line follows each row's numbers.

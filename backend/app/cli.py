@@ -1,4 +1,4 @@
-"""Recovery from the host when the PIN is forgotten: `docker compose exec api python -m app.auth reset-pin`.
+"""Recovery from the host when the PIN is forgotten: `docker compose exec api python -m app.cli reset-pin`.
 
 Whoever can run this already controls the database, so no app login is needed. It sets a new 6-digit
 PIN, signs every browser out and removes all passkeys.
@@ -33,7 +33,7 @@ def reset_pin() -> int:
 def main(argv: list[str]) -> int:
     if argv == ["reset-pin"]:
         return reset_pin()
-    print("usage: python -m app.auth reset-pin", file=sys.stderr)
+    print("usage: python -m app.cli reset-pin", file=sys.stderr)
     return 2
 
 

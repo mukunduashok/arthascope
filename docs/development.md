@@ -22,7 +22,8 @@ needs `make dev` (`docker compose up -d --build`) so `migrate` runs. The `api` c
 
 Every command the project uses is a `make` target; CI and the release workflow call the same ones. `make help` lists
 them all. Needs Docker (Compose v2), [uv](https://docs.astral.sh/uv/) and Node 22+ (`backend/.python-version` says
-which Python uv installs; run `uv python upgrade` if uv keeps using an old pre-release one).
+which Python uv installs; run `uv python upgrade` if uv keeps using an old pre-release one; CI and the image build
+the dashboard with the Node version in `frontend/.nvmrc`).
 
 | Group | Targets |
 |---|---|
@@ -41,7 +42,7 @@ Add a task to the [Makefile](../Makefile) with a `## description` and, if CI sho
 Settings (`ARTHASCOPE_` prefix, `backend/app/core/config.py`): `ENCRYPTION_KEY` and either `DATABASE_URL` or `DB_HOST` with `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_PORT` (the URL
 is built with the password escaped), `APP_DB_PASSWORD` (read only by `app.db.roles`), empty values count as unset,
 `GOOGLE_CLIENT_ID` / `_SECRET` / `_REDIRECT_URI`, `ALLOWED_HOSTS`, `INITIAL_LOOKBACK_DAYS` (default 7: a newly
-connected account's first sync), `SYNC_INTERVAL_MINUTES` (30), `LOG_LEVEL`, `ENABLE_DOCS` (default off: `/docs`, `/redoc`, `/openapi.json`), `WEB_DIR`.
+connected account's first sync), `SYNC_INTERVAL_MINUTES` (30), `LOG_LEVEL` (`DEBUG`, `INFO` default, `WARNING`, `ERROR` or `CRITICAL`; any case), `ENABLE_DOCS` (default off: `/docs`, `/redoc`, `/openapi.json`), `WEB_DIR`.
 
 ## Releasing
 

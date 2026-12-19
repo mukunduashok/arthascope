@@ -1,9 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -41,13 +41,18 @@ class Settings(BaseSettings):
     # How far back a newly connected account's first sync reads; use "Backfill" for older mail.
     initial_lookback_days: int = Field(default=7, ge=1, le=3650)
     sync_interval_minutes: int = Field(default=30, ge=5)
-    log_level: str = "INFO"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     # Shared with the `backup` sidecar and `restore` service (docker-compose.yml): requests and dump files.
     backup_dir: Path = Path("/backups")
     # /docs, /redoc and /openapi.json describe every endpoint; off unless you are developing.
     enable_docs: bool = False
     # Built dashboard (frontend/dist); not served when missing.
     web_dir: Path = Path("web")
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, value: object) -> object:
+        return value.upper() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _build_database_url(self) -> Self:

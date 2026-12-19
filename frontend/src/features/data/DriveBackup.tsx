@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CardTitle } from "@/components/ui/CardTitle";
 import { QueryBoundary } from "@/components/ui/QueryBoundary";
-import { formatRelative } from "@/lib/format";
+import { formatRelative } from "@/lib/dates";
 
 /** Daily encrypted backup of the database to a hidden app folder in the owner's Google Drive. */
 export function DriveBackup() {

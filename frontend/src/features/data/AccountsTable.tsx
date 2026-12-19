@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import type { Schemas } from "@/api/client";
 import { InlineText } from "@/components/ui/InlineText";
 import { accountLabel } from "@/lib/account";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 import type { AccountGroup } from "./accountGroups";
 
 type Account = Schemas["LedgerAccountOut"];

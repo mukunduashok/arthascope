@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import type { Schemas } from "@/api/client";
 import { useSetCategory } from "@/api/queries/transactions";
 import { cn } from "@/lib/cn";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 import { CategoryScopeDialog, type Scope } from "./CategoryScopeDialog";
 
 type Category = Schemas["CategoryOut"];

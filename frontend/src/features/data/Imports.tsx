@@ -7,7 +7,7 @@ import { useRefreshCategories } from "@/api/queries/transactions";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Segmented } from "@/components/ui/Segmented";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 import { ReconciliationReport } from "./Reconciliation";
 
 type Format = "pdf" | "xlsx";

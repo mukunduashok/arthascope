@@ -2,7 +2,7 @@
 
 Status: **implemented** (migration `0010`).
 
-Code: `domain/auth.py`, `domain/passkeys.py`, `api/auth.py` (+ `require_login` in `api/deps.py`), `app/auth.py`
+Code: `domain/auth.py`, `domain/passkeys.py`, `api/auth.py` (+ `require_login` in `api/deps.py`), `app/cli.py`
 (host command), `frontend/src/features/auth/`, `features/data/Security.tsx`. Tables: design 02.
 
 ## Decisions
@@ -33,7 +33,7 @@ Code: `domain/auth.py`, `domain/passkeys.py`, `api/auth.py` (+ `require_login` i
   `auth` (`dropCachedData`); `QueryClient.clear()` would detach the sign-in gate from the `auth` query and the
   screen would not change after a successful sign-in.
 - **Expired login:** any 401 makes the UI re-check `status` and show the PIN screen.
-- **Forgot the PIN:** `docker compose exec api python -m app.auth reset-pin`. It asks for a new PIN, signs every
+- **Forgot the PIN:** `docker compose exec api python -m app.cli reset-pin`. It asks for a new PIN, signs every
   browser out and deletes all passkeys.
 
 ## Passkeys and addresses

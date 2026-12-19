@@ -1,7 +1,8 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Schemas } from "@/api/client";
 import { ChartTooltip } from "@/components/ui/ChartTooltip";
-import { formatMonth, toNumber } from "@/lib/format";
+import { formatMonth } from "@/lib/dates";
+import { toNumber } from "@/lib/format";
 import { useFormat } from "@/lib/useFormat";
 
 const INCOME = "#10b981";

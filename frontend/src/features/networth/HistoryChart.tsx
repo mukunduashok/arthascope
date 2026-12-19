@@ -2,7 +2,8 @@ import { TrendingUp } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartTooltip } from "@/components/ui/ChartTooltip";
 import { EmptyState } from "@/components/ui/States";
-import { formatDate, toNumber } from "@/lib/format";
+import { formatDate } from "@/lib/dates";
+import { toNumber } from "@/lib/format";
 import { useFormat } from "@/lib/useFormat";
 
 const COLOR = "#6366f1";

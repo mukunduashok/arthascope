@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CardTitle } from "@/components/ui/CardTitle";
 import { ErrorState } from "@/components/ui/States";
-import { formatDate, label } from "@/lib/format";
+import { formatDate } from "@/lib/dates";
+import { label } from "@/lib/labels";
 
 const TITLE = "Emails that couldn't be read";
 

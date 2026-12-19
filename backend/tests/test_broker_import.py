@@ -2,7 +2,7 @@
 
 import io
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -211,6 +211,31 @@ def test_fund_holdings_match_by_folio_and_name_and_report_what_cannot_be_placed(
     assert statuses["Quant Large and Mid Cap Fund Direct Growth"][0] == "unresolved"  # not held in that folio
     assert statuses["HDFC Small Cap Fund"][0] == "closed"  # same folio, not in the statement
     assert units_now(session) == {"HDFC Gold ETF Fund of Fund": Decimal(700)}
+
+
+def test_a_fund_only_traded_in_a_deleted_transaction_is_not_held(session: Session, groww: Account) -> None:
+    folio = Account(kind="mf_folio", name="F", identifier="777/1", details={}, owner_id=groww.owner_id)
+    fund = instrument(session, "HDFC Small Cap Fund", "INF179KA1RW5", kind="mutual_fund")
+    session.add(folio)
+    session.flush()
+    session.add(
+        InvestmentTransaction(
+            account_id=folio.id,
+            instrument_id=fund.id,
+            trade_date=date(2026, 11, 2),
+            kind="buy",
+            units=Decimal(5),
+            amount=Decimal(-500),
+            deleted_at=datetime(2026, 11, 3, tzinfo=UTC),
+        )
+    )
+    session.flush()
+
+    row = ["HDFC Small Cap Fund Direct Growth", "HDFC", "Equity", "Small", "777", "Groww", 5, 1, 5]
+    report = import_groww(session, fund_holdings([row]))
+
+    assert [i.status for i in report.items] == ["unresolved"]
+    assert units_now(session) == {}
 
 
 def test_fund_orders_match_with_date_slack_add_newer_and_skip_older(session: Session, groww: Account) -> None:

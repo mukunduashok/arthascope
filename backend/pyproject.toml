@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "ArthaScope home server: data ingestion, analytics and AI agents"
 license = "MIT"
 authors = [{ name = "Ashok M B", email = "54803580+mukunduashok@users.noreply.github.com" }]
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 dependencies = [
     "alembic>=1.20.1",
     "apscheduler>=3.11.3",
@@ -31,6 +31,8 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "types-httplib2>=0.32.1.20261216",
+    "types-openpyxl>=3.1.5.20261216",
 ]
 
 [tool.pytest.ini_options]
@@ -39,13 +41,13 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 110
-target-version = "py314"
+target-version = "py315"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
-ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
 # Alert templates are long regexes; splitting them hurts readability more than long lines do.
 "app/parsers/bank.py" = ["E501"]
 "app/domain/categorize.py" = ["E501"]
@@ -54,7 +56,11 @@ ignore = ["S101"]
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-ignore_missing_imports = true
 exclude = ["migrations/"]
 # google-auth ships without type hints.
 untyped_calls_exclude = ["google"]
+
+# Libraries without type hints or stubs: treated as Any, so keep calls into them thin.
+[[tool.mypy.overrides]]
+module = ["apscheduler.*", "casparser.*", "google_auth_oauthlib.*", "googleapiclient.*", "pypdfium2.*"]
+ignore_missing_imports = true

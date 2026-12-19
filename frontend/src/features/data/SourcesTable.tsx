@@ -7,7 +7,7 @@ import { Badge, type Tone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Switch } from "@/components/ui/Switch";
-import { label } from "@/lib/format";
+import { label } from "@/lib/labels";
 
 const STATUS_TONE: Record<Schemas["EmailStatus"], Tone> = {
   parsed: "pos",

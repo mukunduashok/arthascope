@@ -30,7 +30,9 @@ class FileImportError(ValueError):
     """The file could not be imported (unknown source, parse failure)."""
 
 
-def import_file(session: Session, cipher: Cipher, source_name: str, filename: str, content: bytes) -> Outcome:
+def import_file(
+    session: Session, cipher: Cipher, *, source_name: str, filename: str, content: bytes
+) -> Outcome:
     source = session.get(EmailSource, source_name)
     parser = PARSERS.get(source.parser) if source else None
     if source is None or parser is None:

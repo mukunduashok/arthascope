@@ -48,7 +48,9 @@ def import_statement(source: str, file: UploadFile, session: SessionDep, cipher:
     net worth is stored again."""
     data = read_upload(file, MAX_STATEMENT_BYTES)
     try:
-        outcome = file_import.import_file(session, cipher, source, file.filename or "upload", data)
+        outcome = file_import.import_file(
+            session, cipher, source_name=source, filename=file.filename or "upload", content=data
+        )
     except file_import.FileImportError as exc:
         session.commit()  # a file that failed to parse is remembered, not retried until the parser changes
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None

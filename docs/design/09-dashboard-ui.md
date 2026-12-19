@@ -72,7 +72,8 @@ frontend/
     components/layout/         AppShell, sidebar, MobileTabBar (4 tabs + "More"), nav.ts (page list), PageHeader
     components/ui/             Card, Stat, Button, Badge, Segmented, Switch, BarList, InlineText, Money…
     features/overview|transactions|cards|spending|networth|data/
-    lib/format.ts (+ test)     money/date formatting (₹, lakh/crore)
+    lib/format.ts, decimal.ts  money/number formatting (₹, lakh/crore), exact decimal sums
+    lib/dates.ts, labels.ts    date formatting and India-time months, enum labels (each with a test)
     lib/profile.ts, privacy.ts profile picker, hidden amounts
     lib/theme.ts, colors.ts    theme store, chart colours
 ```

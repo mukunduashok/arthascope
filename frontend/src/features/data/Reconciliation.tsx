@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type { Schemas } from "@/api/client";
 import { Badge, type Tone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/dates";
 import { useFormat } from "@/lib/useFormat";
 
 type Report = Schemas["Report"];

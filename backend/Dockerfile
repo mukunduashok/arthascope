@@ -26,7 +26,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.11@sha256:77280f2f771df71f90786c314fe1bbc1e02
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1
 WORKDIR /app
 
-# Dependencies first, so code changes don't reinstall them.
+# Dependencies first, so code changes don't reinstall them. The app itself is not a package (no build system),
+# so there is nothing more to install once its code is copied.
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
@@ -34,7 +35,6 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 COPY --from=web /web/dist ./web
-RUN uv sync --frozen --no-dev
 
 RUN useradd --system --uid 10001 arthascope \
     && mkdir -p /backups/pending /backups/restore \

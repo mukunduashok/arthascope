@@ -60,14 +60,25 @@ class Template:
     debit_card: bool = False
 
 
-def _t(
-    name: str, bank: str, kind: AccountKind, pattern: str, fmts: tuple[str, ...], **kw: object
+def _template(
+    name: str,
+    bank: str,
+    kind: AccountKind,
+    pattern: str,
+    fmts: tuple[str, ...],
+    *,
+    method: PaymentMethod | None = None,
+    credit: bool | None = None,
+    debit_card: bool = False,
 ) -> Template:
-    return Template(name, bank, kind, re.compile(pattern, re.I), fmts, **kw)  # type: ignore[arg-type]
+    """A bank alert template, its pattern compiled case-insensitively."""
+    return Template(
+        name, bank, kind, re.compile(pattern, re.I), fmts, method=method, credit=credit, debit_card=debit_card
+    )
 
 
 TEMPLATES = [
-    _t(
+    _template(
         "hdfc_upi",
         HDFC,
         AccountKind.SAVINGS,
@@ -77,7 +88,7 @@ TEMPLATES = [
         ("%d-%m-%y",),
         method=PaymentMethod.UPI,
     ),
-    _t(
+    _template(
         "hdfc_card",
         HDFC,
         AccountKind.CREDIT_CARD,
@@ -87,7 +98,7 @@ TEMPLATES = [
         ("%d %b, %Y", "%d %b,%Y"),
         method=PaymentMethod.CARD,
     ),
-    _t(
+    _template(
         "hdfc_prepaid_spend",
         HDFC,
         AccountKind.WALLET,
@@ -98,7 +109,7 @@ TEMPLATES = [
         method=PaymentMethod.CARD,
         credit=False,
     ),
-    _t(
+    _template(
         "hdfc_prepaid_load",
         HDFC,
         AccountKind.WALLET,
@@ -107,7 +118,7 @@ TEMPLATES = [
         ("%d %b,%Y", "%d %b, %Y"),
         credit=True,
     ),
-    _t(
+    _template(
         "hdfc_account",
         HDFC,
         AccountKind.SAVINGS,
@@ -117,7 +128,7 @@ TEMPLATES = [
         ("%d-%b-%Y",),
     ),
     # Older HDFC layouts (2024-25).
-    _t(
+    _template(
         "hdfc_upi_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -127,7 +138,7 @@ TEMPLATES = [
         ("%d-%m-%y",),
         method=PaymentMethod.UPI,
     ),
-    _t(
+    _template(
         "hdfc_rupay_upi",
         HDFC,
         AccountKind.CREDIT_CARD,
@@ -137,7 +148,7 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=False,
     ),
-    _t(
+    _template(
         "hdfc_imps_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -146,7 +157,7 @@ TEMPLATES = [
         r"(?: Available balance is INR (?P<bal>\d[\d,]*(?:\.\d+)?))?",
         ("%d-%m-%y",),
     ),
-    _t(
+    _template(
         "hdfc_debit_card",
         HDFC,
         AccountKind.SAVINGS,
@@ -157,7 +168,7 @@ TEMPLATES = [
         credit=False,
         debit_card=True,
     ),
-    _t(
+    _template(
         "hdfc_debit_card_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -169,7 +180,7 @@ TEMPLATES = [
         credit=False,
         debit_card=True,
     ),
-    _t(
+    _template(
         "hdfc_amount_alert_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -177,7 +188,7 @@ TEMPLATES = [
         r" on account of (?P<cp>.+?) Your A/c is at HDFC Bank.*?Available balance is INR (?P<bal>\d[\d,]*(?:\.\d+)?)",
         ("%d-%b-%Y",),
     ),
-    _t(
+    _template(
         "hdfc_neft_credit_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -188,7 +199,7 @@ TEMPLATES = [
         ("%d-%b-%Y",),
         credit=True,
     ),
-    _t(
+    _template(
         "hdfc_rupay_upi_v2",
         HDFC,
         AccountKind.CREDIT_CARD,
@@ -199,7 +210,7 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=False,
     ),
-    _t(
+    _template(
         "hdfc_upi_credit",
         HDFC,
         AccountKind.SAVINGS,
@@ -210,7 +221,7 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=True,
     ),
-    _t(
+    _template(
         "hdfc_netbanking_debit",
         HDFC,
         AccountKind.SAVINGS,
@@ -219,7 +230,7 @@ TEMPLATES = [
         method=PaymentMethod.NETBANKING,
         credit=False,
     ),
-    _t(
+    _template(
         "hdfc_account_credit",
         HDFC,
         AccountKind.SAVINGS,
@@ -227,7 +238,7 @@ TEMPLATES = [
         r"(?: at (?P<time>\d{2}:\d{2}:\d{2}))? at (?P<cp>.+?)\.? Your available balance is INR (?P<bal>\d[\d,]*(?:\.\d+)?)",
         ("%d/%m/%y",),
     ),
-    _t(
+    _template(
         "hdfc_debit_card_atm",
         HDFC,
         AccountKind.SAVINGS,
@@ -239,7 +250,7 @@ TEMPLATES = [
         credit=False,
         debit_card=True,
     ),
-    _t(
+    _template(
         "hdfc_transfer",
         HDFC,
         AccountKind.SAVINGS,
@@ -248,7 +259,7 @@ TEMPLATES = [
         r" via (?P<via>\w+)(?:.*?Available Balance: INR (?P<bal>\d[\d,]*(?:\.\d+)?))?",
         ("%d-%m-%y",),
     ),
-    _t(
+    _template(
         "hdfc_deposit",
         HDFC,
         AccountKind.SAVINGS,
@@ -257,7 +268,7 @@ TEMPLATES = [
         ("%d-%b-%Y",),
         credit=True,
     ),
-    _t(
+    _template(
         "hdfc_rupay_upi_v3",
         HDFC,
         AccountKind.CREDIT_CARD,
@@ -267,7 +278,7 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=False,
     ),
-    _t(
+    _template(
         "hdfc_upi_to_account_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -277,7 +288,7 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=False,
     ),
-    _t(
+    _template(
         "hdfc_debit_to_old",
         HDFC,
         AccountKind.SAVINGS,
@@ -286,7 +297,7 @@ TEMPLATES = [
         ("%d-%b-%Y",),
         credit=False,
     ),
-    _t(
+    _template(
         "sbi_account",
         SBI,
         AccountKind.SAVINGS,
@@ -294,7 +305,7 @@ TEMPLATES = [
         r" on (?P<date>\d{2}/\d{2}/\d{2})\.? Avl Bal Rs\.? ?(?P<bal>\d[\d,]*(?:\.\d+)?)",
         ("%d/%m/%y",),
     ),
-    _t(
+    _template(
         "sbi_account_transfer",
         SBI,
         AccountKind.SAVINGS,
@@ -302,7 +313,7 @@ TEMPLATES = [
         r"\s*-?\s*(?P<cp>.+?)\.? Avl Bal(?:ance)? INR (?P<bal>\d[\d,]*(?:\.\d+)?)",
         ("%d/%m/%y",),
     ),
-    _t(
+    _template(
         "sbi_card",
         SBI_CARD,
         AccountKind.CREDIT_CARD,
@@ -311,7 +322,7 @@ TEMPLATES = [
         ("%d-%m-%y", "%d/%m/%y"),
         credit=False,
     ),
-    _t(
+    _template(
         "sbi_account_closure",
         SBI,
         AccountKind.SAVINGS,
@@ -319,7 +330,7 @@ TEMPLATES = [
         r" on account of (?P<cp>.+?)\.\s*-\s*SBI",
         ("%d/%m/%y",),
     ),
-    _t(
+    _template(
         "sbi_card_reversal",
         SBI_CARD,
         AccountKind.CREDIT_CARD,
@@ -329,7 +340,7 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=True,
     ),
-    _t(
+    _template(
         "cub_account",
         CUB,
         AccountKind.SAVINGS,
@@ -337,7 +348,7 @@ TEMPLATES = [
         r" on (?P<date>\d{2}-\w{3}-\d{4})\.?\s*Avl Bal (?P<bal>\d[\d,]*(?:\.\d+)?)",
         ("%d-%b-%Y",),
     ),
-    _t(
+    _template(
         "icici_account",
         ICICI,
         AccountKind.SAVINGS,

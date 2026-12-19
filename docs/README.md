@@ -21,9 +21,9 @@ Where to look. Keep this page and the design doc of what you change up to date.
 | [07 Categories](design/07-categories.md) | Rules, merchant memory, financial-coach import | `domain/categorize.py`, `domain/fincoach_import.py` |
 | [08 Transfers & summary](design/08-transfers.md) | What isn't spending; the monthly summary | `domain/transfers.py`, `analytics/spending.py` |
 | [09 Dashboard UI](design/09-dashboard-ui.md) | Pages, profiles, hidden amounts, layout | `frontend/src/` |
-| [10 Nicknames, card cycles, overview choice, notes, search](design/10-accounts-cards-overview.md) | Account nicknames, credit card cycles, which accounts the Overview shows, transaction search / totals / notes | `analytics/cards.py`, `analytics/overview.py`, `api/cards.py`, `api/transactions.py` |
+| [10 Nicknames, card cycles, overview choice, notes, search](design/10-accounts-cards-overview.md) | Account nicknames, credit card cycles, which accounts the Overview shows, transaction search / totals / notes | `analytics/cards.py`, `analytics/overview.py`, `analytics/transactions.py`, `api/cards.py`, `api/transactions.py` |
 | [12 Drive backup](design/12-drive-backup.md) | Daily encrypted backup to Google Drive; restore on a fresh install | `backup/`, `api/backup.py`, `tools/backup-sidecar.sh`, `tools/restore-*.sh`, `frontend/src/features/auth/RestoreFromDrive.tsx` |
-| [11 Authentication](design/11-authentication.md) | PIN, passkeys, sessions, lockout, PIN reset | `domain/auth.py`, `domain/passkeys.py`, `api/auth.py`, `app/auth.py`, `frontend/src/features/auth/` |
+| [11 Authentication](design/11-authentication.md) | PIN, passkeys, sessions, lockout, PIN reset | `domain/auth.py`, `domain/passkeys.py`, `api/auth.py`, `app/cli.py`, `frontend/src/features/auth/` |
 
 ## Code map
 
@@ -33,12 +33,12 @@ backend/app/
   core/                        config (env), crypto, origin guard (Host / cross-site), API headers, log filters,
                                worker heartbeat, time (IST)
   db/                          models/ (by area), session, enums, locks (advisory locks)
-  auth.py                      host command: reset the PIN (`python -m app.auth reset-pin`)
+  cli.py                       host command: reset the PIN (`python -m app.cli reset-pin`)
   api/                         HTTP only: auth, accounts, cards, gmail, imports, networth, overview, reports,
                                transactions; shared helpers in deps.py
   domain/                      business rules and shared persistence (accounts, categorize, transfers,
                                holdings, reconcile, resolve, classify, auth, passkeys, groww/, broker & fincoach imports)
-  analytics/                   read-side reports built as dataclasses: networth, spending, overview, cards
+  analytics/                   read-side reports built as dataclasses: networth, spending, overview, cards, transactions
   gmail/                       Google only: oauth, client, sync (per account), jobs (all accounts), sources
   backup/                      Drive backup: Drive client, retention, worker cycle, restore preparation, state
   ingest/                      run a parser on an email or an upload and record the outcome

@@ -5,13 +5,13 @@ from functools import partial
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import CipherDep, SessionDep, SettingsDep, get_or_404
+from app.api.deps import CipherDep, OAuthDep, SessionDep, SettingsDep, get_or_404
 from app.core.config import Settings
 from app.db import locks
 from app.db.models import (
@@ -28,7 +28,7 @@ from app.db.session import get_session_factory
 from app.domain import accounts
 from app.gmail import jobs
 from app.gmail.client import GmailApiClient
-from app.gmail.oauth import OAuthService, OAuthStateError, save_account
+from app.gmail.oauth import OAuthStateError, save_account
 from app.gmail.sources import validate_extra_query, validate_senders
 from app.ingest.file_import import UPLOAD_PARSERS
 from app.ingest.passwords import save_password
@@ -36,14 +36,6 @@ from app.ingest.runner import failure_reason
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/gmail", tags=["gmail"])
-
-
-def _oauth(request: Request) -> OAuthService:
-    service: OAuthService = request.app.state.oauth
-    return service
-
-
-OAuthDep = Annotated[OAuthService, Depends(_oauth)]
 
 
 class SourceOut(BaseModel):

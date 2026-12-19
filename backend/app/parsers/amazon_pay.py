@@ -20,7 +20,7 @@ from app.domain import accounts, resolve
 from app.ingest.message import FetchedEmail
 from app.parsers.bank import UnknownTemplateError
 from app.parsers.base import ParseContext, source_of
-from app.parsers.text import lines
+from app.parsers.text import lines, number
 
 VERSION = "2"  # 2: payments to merchants and their refunds (these can duplicate a bank alert)
 
@@ -70,20 +70,16 @@ class Entry:
     sentence: str
 
 
-def _money(text: str) -> Decimal:
-    return Decimal(text.replace(",", ""))
-
-
 def read_entry(email: FetchedEmail) -> Entry | None:
     """The transaction in an Amazon Pay email, None if it is not one on the balance."""
     text = " ".join(lines(email.text, email.html))
     bal = _BALANCE.search(text)
-    balance = _money(bal.group("bal")) if bal else None
+    balance = number(bal.group("bal")) if bal else None
     received_on = email.received_at.astimezone(IST).date()
     if m := _PAID.search(text):
         ref = m.group("ref")
         return Entry(
-            -_money(m.group("amt")),
+            -number(m.group("amt")),
             _date(m.group("date")),
             f"Amazon Pay balance to {m.group('cp')}",
             m.group("cp"),
@@ -95,7 +91,7 @@ def read_entry(email: FetchedEmail) -> Entry | None:
     if m := _ADDED.search(text):
         ref = m.group("ref")
         return Entry(
-            _money(m.group("amt")),
+            number(m.group("amt")),
             _date(m.group("date")),
             "Added to Amazon Pay Wallet",
             None,
@@ -107,7 +103,7 @@ def read_entry(email: FetchedEmail) -> Entry | None:
     if m := _MERCHANT_PAID.search(text):
         ref = m.group("ref")
         return Entry(
-            -_money(m.group("amt")),
+            -number(m.group("amt")),
             _date(m.group("date")),
             f"Amazon Pay to {m.group('cp')}",
             m.group("cp"),
@@ -120,7 +116,7 @@ def read_entry(email: FetchedEmail) -> Entry | None:
         ref, amt = m.group("ref"), m.group("amt")
         day = _date(m.group("date"))
         return Entry(
-            _money(amt),
+            number(amt),
             day,
             f"Amazon Pay refund from {m.group('cp')}",
             m.group("cp"),
@@ -135,7 +131,7 @@ def read_entry(email: FetchedEmail) -> Entry | None:
         ref = found.group("ref") if found else None
         kind = next((name for word, name in _CREDIT_KINDS if word in email.subject.lower()), "credit")
         return Entry(
-            _money(amount),
+            number(amount),
             received_on,
             f"Amazon Pay {kind}",
             None,

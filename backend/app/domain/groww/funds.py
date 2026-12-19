@@ -50,7 +50,9 @@ def _held_funds(session: Session, account_ids: list[int]) -> dict[int, set[int]]
     snapshots = select(HoldingSnapshot.instrument_id, HoldingSnapshot.account_id).where(
         HoldingSnapshot.account_id.in_(account_ids)
     )
-    trades = select(Txn.instrument_id, Txn.account_id).where(Txn.account_id.in_(account_ids))
+    trades = select(Txn.instrument_id, Txn.account_id).where(
+        Txn.account_id.in_(account_ids), Txn.deleted_at.is_(None)
+    )
     for query in (snapshots, trades):
         for instrument_id, account_id in session.execute(query):
             held[instrument_id].add(account_id)

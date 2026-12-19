@@ -107,7 +107,15 @@ def test_api_responses_are_not_cacheable_and_carry_security_headers() -> None:
 
 
 def test_api_docs_are_off_unless_enabled() -> None:
-    from app.main import app
+    from app.main import create_app
 
-    assert Settings(encryption_key=SecretStr("k"), database_url="x").enable_docs is False
-    assert (app.docs_url, app.redoc_url, app.openapi_url) == (None, None, None)
+    off = create_app(Settings(encryption_key=SecretStr("k"), database_url="x"))
+    on = create_app(Settings(encryption_key=SecretStr("k"), database_url="x", enable_docs=True))
+    assert (off.docs_url, off.redoc_url, off.openapi_url) == (None, None, None)
+    assert (on.docs_url, on.redoc_url, on.openapi_url) == ("/docs", "/redoc", "/openapi.json")
+
+
+def test_log_level_is_case_insensitive_and_checked() -> None:
+    assert Settings(encryption_key=SecretStr("k"), database_url="x", log_level="debug").log_level == "DEBUG"
+    with pytest.raises(ValueError, match="log_level"):
+        Settings(encryption_key=SecretStr("k"), database_url="x", log_level="verbose")

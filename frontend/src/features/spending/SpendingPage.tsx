@@ -19,7 +19,9 @@ import { QueryBoundary } from "@/components/ui/QueryBoundary";
 import { Stat } from "@/components/ui/Stat";
 import { EmptyState } from "@/components/ui/States";
 import { paletteColor } from "@/lib/colors";
-import { currentMonth, formatMonth, label, monthRange, shiftMonth, toNumber } from "@/lib/format";
+import { currentMonth, formatMonth, monthRange, shiftMonth } from "@/lib/dates";
+import { toNumber } from "@/lib/format";
+import { label } from "@/lib/labels";
 import { useFormat } from "@/lib/useFormat";
 import { TrendChart, TrendLegend } from "./TrendChart";
 
