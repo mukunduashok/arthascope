@@ -54,7 +54,7 @@ jobs:
 
       # Build one architecture first and scan it, so nothing is published if the scan fails.
       - name: Build the app image (amd64, local) for scanning
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
           build-contexts: frontend=./frontend
@@ -71,7 +71,7 @@ jobs:
           ignore-unfixed: true  # fail only on problems that have a fix to apply
           exit-code: "1"
       - name: Build the tools image (amd64, local) for scanning
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: tools
           platforms: linux/amd64
@@ -94,7 +94,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push the app image (amd64 and arm64, with SBOM and provenance)
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
           build-contexts: frontend=./frontend
@@ -107,7 +107,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Build and push the tools image (amd64 and arm64, with SBOM and provenance)
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: tools
           platforms: linux/amd64,linux/arm64
