@@ -27,6 +27,7 @@ from app.db.models import (
     RecurringItem,
 )
 from app.db.session import get_session
+from app.domain import recurring as schedule
 from app.main import app
 from app.web import mount_ui
 from tests.test_transfers import cash, make_world
@@ -117,38 +118,58 @@ def test_spending_insight_compares_last_month_with_the_three_before_it(
     ]
 
 
-def test_recurring_due_dates_roll_forward_and_add_up(session: Session) -> None:
-    def add(name: str, amount: str, frequency: Frequency, due: date) -> None:
-        session.add(
-            RecurringItem(
-                kind=RecurringKind.OTHER,
-                name=name,
-                amount=Decimal(amount),
-                frequency=frequency,
-                next_due_on=due,
-            )
+def test_recurring_due_dates_stay_until_done_and_add_up(session: Session) -> None:
+    def add(
+        name: str, amount: str, frequency: Frequency, due: date, anchor: date | None = None
+    ) -> RecurringItem:
+        item = RecurringItem(
+            kind=RecurringKind.OTHER,
+            name=name,
+            amount=Decimal(amount),
+            frequency=frequency,
+            next_due_on=due,
+            starts_on=anchor,
         )
+        session.add(item)
+        return item
 
-    add("Rent", "-20000", Frequency.MONTHLY, date(2026, 1, 31))  # month ends: 28 Feb, then 31 Mar
+    rent = add("Rent", "-20000", Frequency.MONTHLY, date(2026, 3, 31), anchor=date(2026, 1, 31))
     add("Salary", "90000", Frequency.MONTHLY, date(2026, 3, 28))
-    add("Insurance", "-12000", Frequency.YEARLY, date(2025, 6, 10))
-    add("Milk", "-300", Frequency.WEEKLY, date(2026, 3, 10))
+    add("Insurance", "-12000", Frequency.YEARLY, date(2026, 6, 10))
+    add("Milk", "-300", Frequency.WEEKLY, date(2026, 3, 10))  # not marked done: overdue
     add("Bonus", "50000", Frequency.ONCE, date(2026, 3, 20))  # not a frequency the API offers: left out
     session.flush()
 
-    assert recurring.next_due(date(2026, 5, 1), Frequency.QUARTERLY, date(2026, 3, 15)) == date(2026, 5, 1)
-    assert recurring.next_due(date(2026, 1, 31), Frequency.MONTHLY, date(2026, 2, 1)) == date(2026, 2, 28)
-    assert recurring.next_due(date(2024, 2, 29), Frequency.YEARLY, date(2027, 3, 1)) == date(2028, 2, 29)
     report = recurring.recurring_report(session, date(2026, 3, 15))
     assert [(e.name, e.due_on, e.days_until) for e in report.entries] == [
-        ("Milk", date(2026, 3, 17), 2),
+        ("Milk", date(2026, 3, 10), -5),
         ("Salary", date(2026, 3, 28), 13),
         ("Rent", date(2026, 3, 31), 16),
         ("Insurance", date(2026, 6, 10), 87),
     ]
     assert (report.monthly_out, report.monthly_in) == (Decimal("22300.00"), Decimal(90000))  # 20000+1000+1300
-    # The next 30 days hold the milk 5 times (17 Mar to 14 Apr), rent and salary once, insurance not at all
-    assert (report.due_soon_out, report.due_soon_in) == (Decimal(21500), Decimal(90000))
+    # Up to 14 Apr: the milk 6 times (10 Mar, overdue, to 14 Apr) and the rent; salary once
+    assert (report.due_soon_out, report.due_soon_in) == (Decimal(21800), Decimal(90000))
+    # Up to 31 Mar: the milk 4 times and the rent
+    assert (report.pending_month_out, report.pending_month_in) == (Decimal(21200), Decimal(90000))
+    # Up to 31 Dec: milk 43 times, rent 10, insurance once; salary 10 times
+    assert (report.pending_year_out, report.pending_year_in) == (Decimal(224900), Decimal(900000))
+
+    schedule.mark_done(rent)
+    schedule.mark_done(rent)  # paid ahead: months still counted from 31 Jan, so 30 Apr then 31 May
+    assert rent.next_due_on == date(2026, 5, 31)
+    after = recurring.recurring_report(session, date(2026, 3, 15))
+    assert after.pending_month_out == Decimal(1200)
+    assert schedule.undo_done(rent) and rent.next_due_on == date(2026, 4, 30)
+    for _ in range(3):
+        assert schedule.undo_done(rent)
+    assert rent.next_due_on == date(2026, 1, 31)
+    assert not schedule.undo_done(rent)  # the series starts there
+
+    leap = add("Leap", "-1", Frequency.YEARLY, date(2024, 2, 29))
+    for _ in range(4):
+        schedule.mark_done(leap)
+    assert leap.next_due_on == date(2028, 2, 29)
 
 
 def test_recurring_entries_are_added_changed_and_removed(api: TestClient, session: Session) -> None:
@@ -176,6 +197,16 @@ def test_recurring_entries_are_added_changed_and_removed(api: TestClient, sessio
     assert (Decimal(changed["amount"]), changed["frequency"]) == (Decimal(-21000), "yearly")
     assert changed["category"] is None
     assert [e["name"] for e in api.get("/api/recurring").json()["entries"]] == ["Rent"]
+
+    yearly_due = schedule.add_months(today, 12)
+    done = api.post(f"/api/recurring/{body['id']}/done")
+    assert (done.status_code, done.json()["due_on"]) == (200, yearly_due.isoformat())
+    # Saving it unchanged keeps the series, so the "done" can still be undone
+    unchanged = yearly | {"due_on": yearly_due.isoformat()}
+    assert api.put(f"/api/recurring/{body['id']}", json=unchanged).is_success
+    assert api.delete(f"/api/recurring/{body['id']}/done").json()["due_on"] == today.isoformat()
+    assert api.delete(f"/api/recurring/{body['id']}/done").status_code == 409
+    assert api.post("/api/recurring/999999/done").status_code == 404
 
     assert api.delete(f"/api/recurring/{body['id']}").status_code == 204
     assert api.get("/api/recurring").json()["entries"] == []

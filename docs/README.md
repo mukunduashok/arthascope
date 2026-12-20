@@ -70,7 +70,7 @@ frontend/src/
 | Cards | `/api/cards`, `/api/cards/{id}/cycles` | 10 |
 | Overview | `/api/overview`, `/api/overview/accounts` (the account choice) | 09, 10 |
 | Spending | `/api/spending/summary`, `/api/spending/trend`, `/api/spending/insight` | 08 |
-| Regular payments | `/api/recurring` (list, add, change, remove) | 08 |
+| Regular payments | `/api/recurring` (list, add, change, remove), `POST` / `DELETE …/{id}/done` (mark done, undo) | 08 |
 | Net worth | `/api/networth`, `/history`, `POST /history/rebuild` | 06 |
 | Drive backup | `/api/backup/*`: status, connect, `DELETE connection`, `POST run`; open: callback (the Google redirect) and the first-run restore: `restore/status`, `restore/connect`, `restore/backups`, `POST restore/prepare` | 12 |
 | Auth | `/api/auth/*`: status, setup, login, logout, pin, passkeys (all other routes need the login) | 11 |

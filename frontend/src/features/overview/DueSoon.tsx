@@ -2,13 +2,14 @@ import { Link } from "react-router";
 import { useRecurring } from "@/api/queries/recurring";
 import { Amount, Money } from "@/components/ui/Money";
 import { QueryBoundary } from "@/components/ui/QueryBoundary";
-import { dueIn, frequencyLabel } from "@/features/spending/model";
+import { DoneButton } from "@/features/spending/DoneButton";
+import { dueClass, dueIn, frequencyLabel } from "@/features/spending/model";
 import { formatDate } from "@/lib/dates";
 import { toNumber } from "@/lib/format";
 
 const DAYS = 30;
 
-/** Regular payments and income due in the next 30 days; totals count a weekly one each time it is due. */
+/** Regular payments and income due in the next 30 days or overdue; totals count a weekly one each time it is due. */
 export function DueSoon() {
   const recurring = useRecurring();
   return (
@@ -38,13 +39,12 @@ export function DueSoon() {
                         .join(" · ")}
                     </div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <Money value={e.amount} className="text-sm font-medium" />
-                    <div
-                      className={e.days_until <= 3 ? "text-xs font-medium text-accent" : "text-xs text-muted"}
-                    >
-                      {dueIn(e.days_until)}
+                  <div className="flex shrink-0 items-center gap-1">
+                    <div className="mr-1 text-right">
+                      <Money value={e.amount} className="text-sm font-medium" />
+                      <div className={dueClass(e.days_until)}>{dueIn(e.days_until)}</div>
                     </div>
+                    <DoneButton entry={e} />
                   </div>
                 </li>
               ))}

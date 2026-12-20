@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { Schemas } from "@/api/client";
 import { useDeleteTransaction, useSetExcluded } from "@/api/queries/transactions";
 import { Money } from "@/components/ui/Money";
-import { formFrom } from "@/features/spending/model";
+import { formFrom, nextDueAfter } from "@/features/spending/model";
 import { RecurringForm } from "@/features/spending/RecurringForm";
 import { cn } from "@/lib/cn";
 import { label } from "@/lib/labels";
@@ -132,9 +132,10 @@ export function TransactionRow({ txn: t, groups }: Props) {
               name: title,
               amount: t.amount,
               frequency: "monthly",
-              due_on: t.occurred_on,
+              due_on: nextDueAfter(t.occurred_on, "monthly"),
               category_id: groups.flatMap(([, cs]) => cs).find((c) => c.name === t.category)?.id,
             })}
+            paidOn={t.occurred_on}
             onDone={() => setRepeating(false)}
           />
         </div>

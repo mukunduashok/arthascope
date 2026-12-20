@@ -32,3 +32,19 @@ export function useDeleteRecurring() {
     onSuccess: () => client.invalidateQueries({ queryKey: keys.recurring }),
   });
 }
+
+/** Marks the next unpaid due date paid, or with `undo` takes the last "done" back. */
+export function useMarkDone() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, undo = false }: { id: number; undo?: boolean }) => {
+      const params = { params: { path: { item_id: id } } };
+      return unwrap(
+        undo
+          ? api.DELETE("/api/recurring/{item_id}/done", params)
+          : api.POST("/api/recurring/{item_id}/done", params),
+      );
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.recurring }),
+  });
+}

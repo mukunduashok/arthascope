@@ -982,6 +982,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recurring/{item_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Done
+         * @description The next unpaid due date is paid; the one after it becomes due.
+         */
+        post: operations["mark_done_api_recurring__item_id__done_post"];
+        /**
+         * Undo Done
+         * @description Undo the last "done": the due date before the next unpaid one is due again.
+         */
+        delete: operations["undo_done_api_recurring__item_id__done_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spending/summary": {
         parameters: {
             query?: never;
@@ -1855,6 +1879,14 @@ export interface components {
             due_soon_out: string;
             /** Due Soon In */
             due_soon_in: string;
+            /** Pending Month Out */
+            pending_month_out: string;
+            /** Pending Month In */
+            pending_month_in: string;
+            /** Pending Year Out */
+            pending_year_out: string;
+            /** Pending Year In */
+            pending_year_in: string;
         };
         /** RecurringOut */
         RecurringOut: {
@@ -3646,6 +3678,68 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_done_api_recurring__item_id__done_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_done_api_recurring__item_id__done_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
             };
             /** @description Validation Error */
             422: {

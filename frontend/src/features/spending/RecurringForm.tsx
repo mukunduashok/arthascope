@@ -5,12 +5,14 @@ import { useCategories } from "@/api/queries/transactions";
 import { Button } from "@/components/ui/Button";
 import { groupByKind } from "@/features/transactions/model";
 import { label } from "@/lib/labels";
-import { type EntryForm, FREQUENCIES, type Frequency, toBody } from "./model";
+import { type EntryForm, FREQUENCIES, type Frequency, nextDueAfter, toBody } from "./model";
 
 type Props = {
   initial: EntryForm;
   /** The entry being changed; a new one is added without it. */
   id?: number;
+  /** Date of the payment it was made from: the due date follows it until the date is picked by hand. */
+  paidOn?: string;
   onDone: () => void;
 };
 
@@ -25,14 +27,15 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-/** Add or change (and name) a regular payment or income. Any due date works, past or future: the next one follows. */
-export function RecurringForm({ initial, id, onDone }: Props) {
+/** Add or change (and name) a regular payment or income, with its next due date not yet paid. */
+export function RecurringForm({ initial, id, paidOn, onDone }: Props) {
   const save = useSaveRecurring();
   const uid = useId();
   const categories = useCategories();
   const groups = useMemo(() => groupByKind(categories.data ?? []), [categories.data]);
   const [form, setForm] = useState(initial);
   const [problem, setProblem] = useState<string | null>(null);
+  const [datePicked, setDatePicked] = useState(false);
   const set = <K extends keyof EntryForm>(key: K, value: EntryForm[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
@@ -122,7 +125,11 @@ export function RecurringForm({ initial, id, onDone }: Props) {
             id={`${uid}-often`}
             className="field w-full"
             value={form.frequency}
-            onChange={(e) => set("frequency", e.target.value as Frequency)}
+            onChange={(e) => {
+              const frequency = e.target.value as Frequency;
+              set("frequency", frequency);
+              if (paidOn && !datePicked) set("due_on", nextDueAfter(paidOn, frequency));
+            }}
           >
             {FREQUENCIES.map(([value, text]) => (
               <option key={value} value={value}>
@@ -131,14 +138,17 @@ export function RecurringForm({ initial, id, onDone }: Props) {
             ))}
           </select>
         </Field>
-        <Field id={`${uid}-due`} label="Due date">
+        <Field id={`${uid}-due`} label="Next due date">
           <input
             id={`${uid}-due`}
             className="field w-full"
             type="date"
             value={form.due_on}
-            title="Any due date, past or future; the next one follows from how often"
-            onChange={(e) => set("due_on", e.target.value)}
+            title="The next payment not made yet; a past date shows as overdue until marked done"
+            onChange={(e) => {
+              setDatePicked(true);
+              set("due_on", e.target.value);
+            }}
           />
         </Field>
       </div>

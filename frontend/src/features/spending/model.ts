@@ -15,9 +15,27 @@ export const FREQUENCIES: [Frequency, string][] = [
 export const frequencyLabel = (f: Frequency) => FREQUENCIES.find(([value]) => value === f)?.[1] ?? f;
 
 export function dueIn(days: number): string {
+  if (days < 0) return `Overdue by ${-days} ${days === -1 ? "day" : "days"}`;
   if (days === 0) return "Due today";
   if (days === 1) return "Due tomorrow";
   return `Due in ${days} days`;
+}
+
+/** Overdue in red, due within 3 days highlighted. */
+export function dueClass(days: number): string {
+  if (days < 0) return "text-xs font-medium text-neg";
+  return days <= 3 ? "text-xs font-medium text-accent" : "text-xs text-muted";
+}
+
+/** The due date one period after `paidOn` (ISO dates); a month too short keeps its last day (31 Jan → 28 Feb). */
+export function nextDueAfter(paidOn: string, frequency: Frequency): string {
+  const paid = new Date(`${paidOn}T00:00:00Z`);
+  const [y, m, d] = [paid.getUTCFullYear(), paid.getUTCMonth(), paid.getUTCDate()];
+  const iso = (date: number) => new Date(date).toISOString().slice(0, 10);
+  if (frequency === "weekly") return iso(Date.UTC(y, m, d + 7));
+  const months = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 }[frequency];
+  const lastDay = new Date(Date.UTC(y, m + months + 1, 0)).getUTCDate();
+  return iso(Date.UTC(y, m + months, Math.min(d, lastDay)));
 }
 
 /** What the entry form edits: the amount without a sign, and whether it is paid or received. */

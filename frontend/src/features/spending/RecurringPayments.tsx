@@ -11,10 +11,29 @@ import { EmptyState } from "@/components/ui/States";
 import { daysAgo, formatDate } from "@/lib/dates";
 import { toNumber } from "@/lib/format";
 import { useCardOpen } from "@/lib/openCards";
-import { dueIn, type EntryForm, formFrom, frequencyLabel } from "./model";
+import { DoneButton } from "./DoneButton";
+import { dueClass, dueIn, type EntryForm, formFrom, frequencyLabel } from "./model";
 import { RecurringForm } from "./RecurringForm";
 
 type Entry = Schemas["RecurringOut"];
+
+/** A payments total, with income beside it when there is any. */
+function Total({ label, out, income }: { label: string; out: string; income: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="text-sm">
+        <Amount value={out} className="font-medium" /> out
+        {toNumber(income) > 0 && (
+          <span className="text-xs text-muted">
+            {" "}
+            · <Amount value={income} className="font-medium text-pos" /> in
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
 
 function Row({ entry: e }: { entry: Entry }) {
   const [editing, setEditing] = useState(false);
@@ -31,7 +50,7 @@ function Row({ entry: e }: { entry: Entry }) {
       <div className="min-w-0">
         <div className="truncate text-sm font-medium">{e.name}</div>
         <div className="truncate text-xs text-muted">
-          {[frequencyLabel(e.frequency), e.category, `next on ${formatDate(e.due_on)}`]
+          {[frequencyLabel(e.frequency), e.category, `due ${formatDate(e.due_on)}`]
             .filter(Boolean)
             .join(" · ")}
         </div>
@@ -39,10 +58,9 @@ function Row({ entry: e }: { entry: Entry }) {
       <div className="flex shrink-0 items-center gap-1">
         <div className="mr-1 text-right">
           <Money value={e.amount} className="text-sm font-medium" />
-          <div className={e.days_until <= 3 ? "text-xs font-medium text-accent" : "text-xs text-muted"}>
-            {dueIn(e.days_until)}
-          </div>
+          <div className={dueClass(e.days_until)}>{dueIn(e.days_until)}</div>
         </div>
+        <DoneButton entry={e} />
         <Button
           size="icon"
           variant="ghost"
@@ -89,7 +107,7 @@ export function RecurringPayments() {
     <Card
       title="Regular payments"
       collapseId={CARD_ID}
-      subtitle="Payments and income you expect again. Once a due date passes, the next one follows."
+      subtitle="Payments and income you expect again. Mark one done when paid; until then a passed due date shows as overdue."
       action={
         !adding && (
           <Button
@@ -120,14 +138,22 @@ export function RecurringPayments() {
             )
           ) : (
             <>
-              <p className="text-xs text-muted">
-                A month: <Amount value={data.monthly_out} className="font-medium text-fg" /> out
-                {toNumber(data.monthly_in) > 0 && (
-                  <>
-                    {" "}
-                    · <Amount value={data.monthly_in} className="font-medium text-pos" /> in
-                  </>
-                )}
+              <dl className="grid gap-3 sm:grid-cols-3">
+                <Total
+                  label="Still due this month"
+                  out={data.pending_month_out}
+                  income={data.pending_month_in}
+                />
+                <Total
+                  label={`Still due in ${new Date().getFullYear()}`}
+                  out={data.pending_year_out}
+                  income={data.pending_year_in}
+                />
+                <Total label="Average a month" out={data.monthly_out} income={data.monthly_in} />
+              </dl>
+              <p className="mt-1 text-xs text-muted">
+                "Still due" counts every due date not marked done, overdue ones included. The average spreads
+                each entry over a month (a yearly ₹12,000 is ₹1,000 a month).
               </p>
               <ul className="mt-1 divide-y divide-line">
                 {data.entries.map((e) => (

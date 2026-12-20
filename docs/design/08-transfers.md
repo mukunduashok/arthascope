@@ -49,22 +49,33 @@ Your data: 13 transfers, 10 investment cash flows (4 SIP NACH debits/month from 
 
 Entered by you, not detected: automatic detection (grouping payees, amount bands, cadences) was tried and
 dropped, as on real data it listed coincidences and missed real series whose bank narration changed. Stored in
-`recurring_item` (`app/analytics/recurring.py` for the report, `app/api/recurring.py` for the endpoints):
+`recurring_item` (`app/domain/recurring.py` for due dates and "done", `app/analytics/recurring.py` for the report,
+`app/api/recurring.py` for the endpoints):
 
 - **An entry** is a name (yours, e.g. the fund behind a `NACH` debit), an optional category, an amount
   (< 0 payment, > 0 income), a frequency (weekly, monthly, quarterly, half-yearly, yearly) and one due date. It has no account or
   merchant: one month's payment can come from savings, the next from a card. So entries show in every profile.
 - **Adding:** by hand on the Spending page, or from a transaction (its repeat button opens the same form,
-  prefilled with the merchant's name, the category, the amount and the transaction's date). Change or rename an entry any
-  time; remove it when it ends. Nothing is matched against transactions.
-- **Due dates:** the stored date can be past or future; the next due date is the first one on or after today,
-  counted from the stored date (31 Jan monthly → 28 Feb → 31 Mar, not drifting to the 28th). So a passed
-  due date moves on by itself, and nothing claims a payment was missed.
-- **Totals:** per month (a yearly ₹12,000 is ₹1,000 a month; weekly × 52 / 12), payments and income
-  apart; and due in the next 30 days, counting a weekly entry each time it falls due.
+  prefilled with the merchant's name, the category, the amount and, as next due date, one period after the
+  transaction; it follows a change of frequency until a date is picked). Change or rename an entry any time;
+  remove it when it ends. Nothing is matched against transactions.
+- **Due dates:** an entry stores its next unpaid due date (`next_due_on`). A passed one stays due, shown as
+  overdue, until you mark it **done**; done moves it to the following due date (press again to pay ahead),
+  and **undo** takes the last done back. Dates are counted from the series' anchor (`starts_on`, the date
+  last entered by hand), so 31 Jan monthly → 28 Feb → 31 Mar, not drifting to the 28th. Saving an entry with
+  the same date and frequency keeps the anchor; a new date or frequency starts a new series there.
+  (Migration `0014` moved entries made when passed dates moved on by themselves to their next date from that day.)
+- **Totals**, payments and income apart:
+  - **Average a month:** each entry spread over a month (a yearly ₹12,000 is ₹1,000 a month; weekly × 52 / 12).
+    Not what falls due this month.
+  - **Still due this month / this year:** every unpaid due date (overdue ones included) up to the end of the
+    current month / year, a weekly entry counted each time. Marking one done takes it out.
+  - **Due soon:** the same up to 30 days from today (the Overview).
 
 `GET /api/recurring` lists entries by next due date with the totals; `POST /api/recurring`,
-`PUT /api/recurring/{id}` and `DELETE /api/recurring/{id}` add, change and remove one.
+`PUT /api/recurring/{id}` and `DELETE /api/recurring/{id}` add, change and remove one;
+`POST /api/recurring/{id}/done` marks the next due date done and `DELETE /api/recurring/{id}/done` undoes the
+last one (409 when the series starts there).
 
 ## Not yet
 

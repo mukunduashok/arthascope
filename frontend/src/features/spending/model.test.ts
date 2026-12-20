@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type EntryForm, formFrom, toBody } from "./model";
+import { dueIn, type EntryForm, formFrom, nextDueAfter, toBody } from "./model";
 
 describe("recurring entry form", () => {
   const form: EntryForm = {
@@ -46,5 +46,21 @@ describe("recurring entry form", () => {
       amount: "90000",
       category_id: "7",
     });
+  });
+});
+
+describe("due dates", () => {
+  it("says how overdue a due date is", () => {
+    expect(dueIn(-1)).toBe("Overdue by 1 day");
+    expect(dueIn(-12)).toBe("Overdue by 12 days");
+    expect(dueIn(0)).toBe("Due today");
+  });
+
+  it("puts the next due date one period after a payment, keeping month ends", () => {
+    expect(nextDueAfter("2026-01-31", "monthly")).toBe("2026-02-28");
+    expect(nextDueAfter("2026-12-28", "weekly")).toBe("2027-01-04");
+    expect(nextDueAfter("2026-11-30", "quarterly")).toBe("2027-02-28");
+    expect(nextDueAfter("2024-02-29", "yearly")).toBe("2025-02-28");
+    expect(nextDueAfter("2026-08-31", "half_yearly")).toBe("2027-02-28");
   });
 });

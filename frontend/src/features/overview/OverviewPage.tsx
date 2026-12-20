@@ -205,7 +205,11 @@ export default function OverviewPage() {
         >
           {() => <Summary customizing={customizing} onCloseCustomize={() => setCustomizing(false)} />}
         </Collapsible>
-        <Collapsible title="Due in the next 30 days" subtitle="Your regular payments and income" defaultOpen>
+        <Collapsible
+          title="Due in the next 30 days"
+          subtitle="Your regular payments and income, overdue ones first"
+          defaultOpen
+        >
           {() => <DueSoon />}
         </Collapsible>
         <Collapsible
