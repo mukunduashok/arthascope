@@ -222,3 +222,58 @@ def account_month_totals(
             case "spend":
                 totals[account_id][1] -= amount
     return {account_id: (inc, out) for account_id, (inc, out) in totals.items()}
+
+
+BASELINE_MONTHS = 3
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryChange:
+    category_id: int | None
+    category: str | None  # None: uncategorised
+    amount: Decimal  # spent in the month
+    baseline: Decimal  # monthly average over the baseline months (0 without a comparison)
+
+
+@dataclass(frozen=True, slots=True)
+class MonthInsight:
+    """Spending in the last completed month against the average of the `BASELINE_MONTHS` before it."""
+
+    month: date
+    spending: Decimal
+    baseline: Decimal | None  # None: not enough history to compare
+    baseline_start: date
+    categories: list[CategoryChange]  # biggest rise first
+
+
+def month_insight(session: Session, today: date, owner_id: int | None = None) -> MonthInsight:
+    """Counted like `month_summary`. A comparison needs a reportable transaction dated before the baseline
+    months, so that none of them is a partly synced first month."""
+    month = month_start(today, 1)
+    baseline_start = month_start(month, BASELINE_MONTHS)
+    rows = report_rows(baseline_start, month_start(month, -1), owner_id)
+    current: defaultdict[CategoryKey, Decimal] = defaultdict(Decimal)
+    before: defaultdict[CategoryKey, Decimal] = defaultdict(Decimal)
+    for amount, counter_account, category_id, name, kind, day in session.execute(rows):
+        if bucket(amount, counter_account, kind) == "spend":
+            (current if day >= month else before)[(category_id, name)] -= amount
+
+    earlier = report_rows(date.min, baseline_start, owner_id).with_only_columns(CashTransaction.id)
+    if not session.scalar(select(earlier.exists())):
+        categories = [CategoryChange(cid, name, v, Decimal(0)) for (cid, name), v in current.items()]
+        categories.sort(key=lambda c: -c.amount)
+        return MonthInsight(month, sum(current.values(), Decimal(0)), None, baseline_start, categories)
+
+    def average(total: Decimal) -> Decimal:
+        return (total / BASELINE_MONTHS).quantize(Decimal("0.01"))
+
+    keys = current.keys() | before.keys()
+    categories = [CategoryChange(k[0], k[1], current[k], average(before[k])) for k in keys]
+    categories.sort(key=lambda c: (-(c.amount - c.baseline), c.category or ""))
+    return MonthInsight(
+        month,
+        sum(current.values(), Decimal(0)),
+        average(sum(before.values(), Decimal(0))),
+        baseline_start,
+        categories,
+    )

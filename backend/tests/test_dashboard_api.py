@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,9 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.analytics import recurring
 from app.analytics.cards import cycle_bounds
+from app.analytics.spending import month_start
 from app.core.time import IST
 from app.db.base import Source
+from app.db.enums import Frequency, RecurringKind
 from app.db.models import (
     Account,
     BalanceSnapshot,
@@ -21,6 +24,7 @@ from app.db.models import (
     GmailAccount,
     Person,
     ProcessedEmail,
+    RecurringItem,
 )
 from app.db.session import get_session
 from app.main import app
@@ -60,6 +64,122 @@ def test_spending_trend_counts_like_the_summary_and_fills_empty_months(
     ]
     assert Decimal(body[0]["spending"]) == 0 and len(body) == 3
     assert api.get("/api/spending/trend", params={"months": 0}).status_code == 422
+
+
+def test_spending_insight_compares_last_month_with_the_three_before_it(
+    api: TestClient, session: Session
+) -> None:
+    ids = make_world(session)
+    today = datetime.now(IST).date()
+    last = month_start(today, 1)
+
+    def spend(back: int, amount: str, category: str | None = None) -> CashTransaction:
+        t = cash(session, ids["hdfc"], amount, 1, "x", category=ids[category] if category else None)
+        t.occurred_on = month_start(last, back) + timedelta(days=5)
+        return t
+
+    for back in (1, 2, 3):
+        spend(back, "-300", "Groceries")
+    spend(3, "-100", "Bills & Utilities")
+    spend(0, "-650", "Groceries")
+    spend(0, "50", "Groceries")  # refund
+    spend(0, "-40")
+    spend(0, "-50000", "Transfer")
+    spend(0, "-999", "Groceries").deleted_at = datetime.now(UTC)
+    spend(0, "-888", "Groceries").exclude_from_reports = True
+    session.commit()
+
+    short = api.get("/api/spending/insight").json()
+    assert short["baseline"] is None and Decimal(short["categories"][1]["baseline"]) == 0
+
+    spend(4, "-1")  # history before the baseline months: now they can be compared
+    me = Person(name="Me", relation="self")
+    session.add(me)
+    session.flush()
+    session.get_one(Account, ids["hdfc"]).owner_id = me.id
+    other = cash(session, ids["sbi"], "-70", 1, "y", category=ids["Groceries"])  # not my account
+    other.occurred_on = last
+    session.commit()
+    everyone = api.get("/api/spending/insight").json()
+    mine = {"owner_id": me.id}
+    body = api.get("/api/spending/insight", params=mine).json()
+    summary = api.get("/api/spending/summary", params={"month": body["month"], **mine}).json()
+
+    assert Decimal(everyone["spending"]) == 710
+    assert body["month"] == last.strftime("%Y-%m")
+    assert body["baseline_start"] == month_start(last, 3).strftime("%Y-%m")
+    assert Decimal(body["spending"]) == Decimal(summary["spending"]) == 640
+    assert Decimal(body["baseline"]) == Decimal("333.33")
+    assert [(c["category"], Decimal(c["amount"]), Decimal(c["baseline"])) for c in body["categories"]] == [
+        ("Groceries", Decimal(600), Decimal(300)),
+        (None, Decimal(40), Decimal(0)),
+        ("Bills & Utilities", Decimal(0), Decimal("33.33")),
+    ]
+
+
+def test_recurring_due_dates_roll_forward_and_add_up(session: Session) -> None:
+    def add(name: str, amount: str, frequency: Frequency, due: date) -> None:
+        session.add(
+            RecurringItem(
+                kind=RecurringKind.OTHER,
+                name=name,
+                amount=Decimal(amount),
+                frequency=frequency,
+                next_due_on=due,
+            )
+        )
+
+    add("Rent", "-20000", Frequency.MONTHLY, date(2026, 1, 31))  # month ends: 28 Feb, then 31 Mar
+    add("Salary", "90000", Frequency.MONTHLY, date(2026, 3, 28))
+    add("Insurance", "-12000", Frequency.YEARLY, date(2025, 6, 10))
+    add("Milk", "-300", Frequency.WEEKLY, date(2026, 3, 10))
+    add("Bonus", "50000", Frequency.ONCE, date(2026, 3, 20))  # not a frequency the API offers: left out
+    session.flush()
+
+    assert recurring.next_due(date(2026, 5, 1), Frequency.QUARTERLY, date(2026, 3, 15)) == date(2026, 5, 1)
+    assert recurring.next_due(date(2026, 1, 31), Frequency.MONTHLY, date(2026, 2, 1)) == date(2026, 2, 28)
+    assert recurring.next_due(date(2024, 2, 29), Frequency.YEARLY, date(2027, 3, 1)) == date(2028, 2, 29)
+    report = recurring.recurring_report(session, date(2026, 3, 15))
+    assert [(e.name, e.due_on, e.days_until) for e in report.entries] == [
+        ("Milk", date(2026, 3, 17), 2),
+        ("Salary", date(2026, 3, 28), 13),
+        ("Rent", date(2026, 3, 31), 16),
+        ("Insurance", date(2026, 6, 10), 87),
+    ]
+    assert (report.monthly_out, report.monthly_in) == (Decimal("22300.00"), Decimal(90000))  # 20000+1000+1300
+    # The next 30 days hold the milk 5 times (17 Mar to 14 Apr), rent and salary once, insurance not at all
+    assert (report.due_soon_out, report.due_soon_in) == (Decimal(21500), Decimal(90000))
+
+
+def test_recurring_entries_are_added_changed_and_removed(api: TestClient, session: Session) -> None:
+    ids = make_world(session)
+    session.commit()
+    today = datetime.now(IST).date()
+    entry = {
+        "name": " Rent ",
+        "amount": "-20000",
+        "frequency": "monthly",
+        "due_on": today.isoformat(),
+        "category_id": ids["Bills & Utilities"],
+    }
+    created = api.post("/api/recurring", json=entry)
+    assert created.status_code == 201
+    body = created.json()
+    assert (body["name"], body["category"], body["days_until"]) == ("Rent", "Bills & Utilities", 0)
+    assert api.get("/api/recurring").json()["entries"][0]["category"] == "Bills & Utilities"
+    assert api.post("/api/recurring", json=entry | {"category_id": 999999}).status_code == 404
+
+    for bad in ({"amount": "0"}, {"amount": "-1.005"}, {"frequency": "daily"}, {"name": "  "}):
+        assert api.post("/api/recurring", json=entry | bad).status_code == 422
+    yearly = entry | {"amount": "-21000", "frequency": "yearly"}
+    changed = api.put(f"/api/recurring/{body['id']}", json=yearly | {"category_id": None}).json()
+    assert (Decimal(changed["amount"]), changed["frequency"]) == (Decimal(-21000), "yearly")
+    assert changed["category"] is None
+    assert [e["name"] for e in api.get("/api/recurring").json()["entries"]] == ["Rent"]
+
+    assert api.delete(f"/api/recurring/{body['id']}").status_code == 204
+    assert api.get("/api/recurring").json()["entries"] == []
+    assert api.put(f"/api/recurring/{body['id']}", json=entry).status_code == 404
 
 
 def test_accounts_lists_open_accounts(api: TestClient, session: Session) -> None:

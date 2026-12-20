@@ -22,6 +22,8 @@ export const keys = {
   spending: ["spending"] as const,
   summary: (month: string, owner?: number) => ["spending", "summary", month, owner ?? "all"] as const,
   trend: (months: number, owner?: number) => ["spending", "trend", months, owner ?? "all"] as const,
+  insight: (owner?: number) => ["spending", "insight", owner ?? "all"] as const,
+  recurring: ["recurring"] as const,
   transactions: ["transactions"] as const,
   transactionList: (filters: TransactionFilters) => ["transactions", filters] as const,
   transactionSummary: (filters: TransactionFilters) => ["transaction-summary", filters] as const,

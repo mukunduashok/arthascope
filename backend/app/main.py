@@ -5,7 +5,19 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import text
 
-from app.api import accounts, auth, backup, cards, gmail, imports, networth, overview, reports, transactions
+from app.api import (
+    accounts,
+    auth,
+    backup,
+    cards,
+    gmail,
+    imports,
+    networth,
+    overview,
+    recurring,
+    reports,
+    transactions,
+)
 from app.api.deps import SessionDep, require_login
 from app.backup.restore import RestoreSessions
 from app.core.config import Settings, get_settings
@@ -49,6 +61,7 @@ def create_app(settings: Settings) -> FastAPI:
         imports.router,
         networth.router,
         overview.router,
+        recurring.router,
         reports.router,
         transactions.router,
     ):

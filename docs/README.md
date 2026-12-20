@@ -18,8 +18,8 @@ Where to look. Keep this page and the design doc of what you change up to date.
 | [04 Wint & NPS](design/04-wint-nps-parsers.md) | Wint bond emails, NPS statements | `parsers/wint.py`, `parsers/nps.py` |
 | [05 Bank alerts](design/05-bank-alerts.md) | Per-bank email templates, Amazon Pay balance emails | `parsers/bank.py`, `parsers/amazon_pay.py` |
 | [06 Prices & net worth](design/06-prices-and-networth.md) | AMFI / NSE prices, valuation, history | `market/`, `analytics/networth.py`, `api/networth.py` |
-| [07 Categories](design/07-categories.md) | Rules, merchant memory, financial-coach import | `domain/categorize.py`, `domain/fincoach_import.py` |
-| [08 Transfers & summary](design/08-transfers.md) | What isn't spending; the monthly summary | `domain/transfers.py`, `analytics/spending.py` |
+| [07 Categories](design/07-categories.md) | Rules, merchant memory, financial-coach import, suggestion pilot | `domain/categorize.py`, `domain/fincoach_import.py`, `domain/category_suggest.py` |
+| [08 Transfers & summary](design/08-transfers.md) | What isn't spending; the monthly summary, last month against usual, regular payments | `domain/transfers.py`, `analytics/spending.py`, `analytics/recurring.py` |
 | [09 Dashboard UI](design/09-dashboard-ui.md) | Pages, profiles, hidden amounts, layout | `frontend/src/` |
 | [10 Nicknames, card cycles, overview choice, notes, search](design/10-accounts-cards-overview.md) | Account nicknames, credit card cycles, which accounts the Overview shows, transaction search / totals / notes | `analytics/cards.py`, `analytics/overview.py`, `analytics/transactions.py`, `api/cards.py`, `api/transactions.py` |
 | [12 Drive backup](design/12-drive-backup.md) | Daily encrypted backup to Google Drive; restore on a fresh install | `backup/`, `api/backup.py`, `tools/backup-sidecar.sh`, `tools/restore-*.sh`, `frontend/src/features/auth/RestoreFromDrive.tsx` |
@@ -33,12 +33,12 @@ backend/app/
   core/                        config (env), crypto, origin guard (Host / cross-site), API headers, log filters,
                                worker heartbeat, time (IST)
   db/                          models/ (by area), session, enums, locks (advisory locks)
-  cli.py                       host command: reset the PIN (`python -m app.cli reset-pin`)
-  api/                         HTTP only: auth, accounts, cards, gmail, imports, networth, overview, reports,
-                               transactions; shared helpers in deps.py
+  cli.py                       host commands: reset the PIN, evaluate category suggestions (`python -m app.cli …`)
+  api/                         HTTP only: auth, accounts, backup, cards, gmail, imports, networth, overview, recurring,
+                               reports, transactions; shared helpers in deps.py
   domain/                      business rules and shared persistence (accounts, categorize, transfers,
                                holdings, reconcile, resolve, classify, auth, passkeys, groww/, broker & fincoach imports)
-  analytics/                   read-side reports built as dataclasses: networth, spending, overview, cards, transactions
+  analytics/                   read-side reports built as dataclasses: networth, spending, recurring, overview, cards, transactions
   gmail/                       Google only: oauth, client, sync (per account), jobs (all accounts), sources
   backup/                      Drive backup: Drive client, retention, worker cycle, restore preparation, state
   ingest/                      run a parser on an email or an upload and record the outcome
@@ -46,7 +46,7 @@ backend/app/
                                pdf.py runs PDF reads in the child process of pdfsandbox/
   pdfsandbox/                  the limited child process that reads untrusted PDFs (imports nothing else of the app)
   market/                      price feeds
-backend/migrations/versions/   Alembic, 0001–0011
+backend/migrations/versions/   Alembic, 0001–0013
 backend/tests/                 pytest against PostgreSQL (see development.md)
 Makefile                       every task (setup, dev, format, lint, test, build, release…); CI and the release call these
 tools/                         backup.sh (encrypted backup / restore), Dockerfile + backup-sidecar.sh + restore-apply.sh (the tools image), mask_samples.py (mask samples before sharing)
@@ -69,7 +69,9 @@ frontend/src/
 | Transactions | `/api/transactions` (filters, `q`), `/api/transactions/summary`, `…/{id}/category`, `…/{id}/notes`, `…/{id}/excluded`, `DELETE …/{id}`, `/api/categories`, `POST /api/categories/refresh` | 07, 10 |
 | Cards | `/api/cards`, `/api/cards/{id}/cycles` | 10 |
 | Overview | `/api/overview`, `/api/overview/accounts` (the account choice) | 09, 10 |
-| Spending | `/api/spending/summary`, `/api/spending/trend` | 08 |
+| Spending | `/api/spending/summary`, `/api/spending/trend`, `/api/spending/insight` | 08 |
+| Regular payments | `/api/recurring` (list, add, change, remove) | 08 |
 | Net worth | `/api/networth`, `/history`, `POST /history/rebuild` | 06 |
+| Drive backup | `/api/backup/*`: status, connect, `DELETE connection`, `POST run`; open: callback (the Google redirect) and the first-run restore: `restore/status`, `restore/connect`, `restore/backups`, `POST restore/prepare` | 12 |
 | Auth | `/api/auth/*`: status, setup, login, logout, pin, passkeys (all other routes need the login) | 11 |
 | Health | `/api/health` (open) | |

@@ -1,36 +1,66 @@
-Follow SOLID, DRY, KISS, and Separation of Concerns principles.
-Follow modern Python best practices with strong typing, clean abstractions, and clear documentation where appropriate.
-Favor interfaces/protocols and dependency injection over tight coupling when they provide a concrete maintainability or testability benefit. Do not introduce interfaces or abstraction layers without a clear need.
-Prefer composition over inheritance where it improves maintainability.
-Keep modules cohesive, loosely coupled, and independently testable.
-Follow industry best practices for project structure, configuration, logging, error handling, validation, security, testing, and observability.
-Produce clean, readable, maintainable, and production-ready code without unnecessary complexity.
-Choose the simplest solution that satisfies the current requirements while remaining reasonably scalable and extensible.
-Use uv exclusively for dependency management. New dependencies must be added using:
-uv add <package>. Do not modify pyproject.toml manually or use pip, poetry, or conda.
-Do not introduce unnecessary performance regressions. Review time and space complexity, avoid redundant computations, repeated scans, N+1 patterns, unnecessary nested loops, and unnecessary object creation. Prefer vectorized operations, efficient data structures, and batch processing where applicable. Any meaningful increase in complexity must be justified by the requirements.
-Validate backward compatibility and identify potential regression risks introduced by the change.
-Explicitly review for OVER-ENGINEERING and accidental complexity.
-Check whether the PR introduces:
-- Abstractions, interfaces, protocols, factories, adapters, wrappers, or layers that are not currently needed.
-- Generic or configurable solutions for hypothetical future requirements that are not part of the current problem.
-- Excessive indirection that makes the execution flow harder to understand.
-- Premature extensibility or generalization.
-- New classes/modules when a small function or an existing abstraction would be sufficient.
-- Duplicate models, DTOs, configuration objects, or transformation layers without a clear boundary requirement.
-- Patterns used for the sake of following a pattern rather than solving a concrete problem.
-- Excessive dependency injection or interfaces when there is only one realistic implementation and no testing/boundary benefit.
-- Unnecessary configuration options, feature flags, callbacks, hooks, or extension points.
-- Reinvention of functionality already provided by Python, the standard library, or existing project dependencies.
-- Complexity that is disproportionate to the requirement or size of the change.
-For every suspected over-engineering issue:
-- Explain why the extra complexity is unnecessary for the current requirements.
-- Identify the concrete maintenance/readability/testing cost it introduces.
-- Suggest a simpler implementation.
-    - Do NOT recommend simplification if the abstraction has a clear current benefit, such as isolating an external dependency, enabling testing, enforcing an important architectural boundary, or supporting multiple actual implementations.
+ArthaScope engineering guidelines
+=================================
+The coding standard for changes and reviews. Commands and how-tos: docs/development.md. How each area works:
+docs/design/. Environment and data-safety rules: AGENTS.md, CONTRIBUTING.md.
 
-Apply YAGNI (You Aren't Gonna Need It):
-    Do not justify additional architecture solely based on speculative future requirements. Extensibility should be driven by a realistic/current requirement or an established project pattern.
-14. Check proportionality:
+1. Keep it simple
+- Write the simplest typed, readable, testable code that meets the current requirement (KISS, YAGNI).
+- Add an abstraction (interface, factory, wrapper, layer, option, flag, hook) only for a present need: isolating
+  an external service, a real second implementation, the layering below, or a test seam.
+- Prefer a function over a class, composition over inheritance, the standard library and existing dependencies
+  over new code, and an existing pattern over a new one.
+- One model per boundary: SQLAlchemy (db/), dataclass (domain/, analytics/), Pydantic (api/). No extra DTOs.
 
-    The architectural complexity of the solution should be proportional to the complexity of the problem. If a substantially simpler implementation can satisfy the same requirements without materially harming maintainability, testability, performance, or known extensibility needs, flag the more complex approach.
+2. Layering (backend/app)
+- api/: HTTP only; handlers map dataclasses from domain/ or analytics/ onto response models (helpers: api/deps.py).
+- domain/: business rules, shared persistence helpers. analytics/: read-side reports built as dataclasses.
+- parsers/ read documents and never import domain/; ingest/ runs a parser on an email or upload and records
+  the outcome; gmail/ only talks to Google; India time (IST, today_ist()) is in core/time.py.
+- domain/ and analytics/ flush, never commit; the entry point (handler, worker job, ingest/, gmail/) commits
+  once. Jobs that must not overlap take an advisory lock from db/locks.py.
+
+3. Data
+- Money, units and prices are Decimal, never float; the dashboard shows them through useFormat / Money.
+- Every read excludes soft-deleted rows (deleted_at); reports also leave out exclude_from_reports rows.
+- Name accounts with Account.display_name. Schema changes need an Alembic migration and design 02.
+- Several parameters of one type (dates, amounts, ids) are keyword-only.
+
+4. Performance
+- No N+1 queries: one query with joins / IN / GROUP BY, then one pass in Python.
+- No repeated scans or redundant work in loops. Compute reports on request rather than storing derived data.
+
+5. API and security
+- Blocking endpoints (uploads, database or CPU work) are plain def; read UploadFile.file. Long jobs run as
+  background tasks.
+- Routers are registered with require_login (only sign-in, health and the first-run restore are public) and sit
+  behind the Host / cross-site checks of core/origin.py. Never add permissive CORS.
+- Never log, print or commit secrets or real financial data.
+- After changing an API model, run `make api-types` and commit frontend/src/api/schema.ts.
+
+6. Frontend (frontend/src)
+- One page per features/<name>/, listed in components/layout/nav.ts; query hooks in api/queries/, keys in
+  api/keys.ts; pure logic in the page's model.ts with its tests.
+- Money only through useFormat / Money / Amount (amounts can be hidden). Label every control.
+
+7. Style and tooling
+- Python: strict mypy, ruff (line length 110). TypeScript: strict tsc, biome. `make format` fixes formatting.
+- Comment only what the code cannot say (why, units, edge cases).
+- Dependencies: `uv add <package>` (never edit backend/pyproject.toml by hand); npm for the frontend.
+
+8. Tests
+- Add a few focused tests per change in the existing backend/tests/test_*.py or next to the frontend model.
+- PostgreSQL in Docker only (no SQLite, no mocked database); synthetic data only. Skipped tests are failures.
+- `make check` must pass before a commit.
+
+9. Docs
+- Update the area's design doc, the docs/README.md tables (new doc, router, page or table) and the README
+  (setup or usage) in the same change; fix any doc that no longer matches the code.
+
+10. Review checklist
+- Layering, transaction and data rules above.
+- Over-engineering: unneeded abstractions, configurability for imagined needs, indirection, duplicate models,
+  patterns for their own sake, reinvented library code. Name the cost and a simpler alternative; keep an
+  abstraction with a clear current benefit.
+- Performance: N+1 queries, repeated scans, work inside loops.
+- Regressions: existing data, migrations, API responses the dashboard relies on.
+- Tests and docs updated; no secrets or real data.

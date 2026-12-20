@@ -95,7 +95,12 @@ export default function NetWorthPage() {
                 </div>
               </Card>
 
-              <Card className="md:col-span-2 xl:col-span-1" title="Allocation" subtitle="By asset class">
+              <Card
+                className="md:col-span-2 xl:col-span-1"
+                title="Allocation"
+                subtitle="By asset class"
+                collapseId="networth-allocation"
+              >
                 <AllocationDonut
                   slices={toBars(fromEnumKeys<Schemas["AssetClass"]>(data.by_asset_class), assetClassColor)}
                   total={total}
@@ -104,6 +109,7 @@ export default function NetWorthPage() {
 
               <Card
                 title={<CardTitle icon={Landmark}>By type</CardTitle>}
+                collapseId="networth-by-type"
                 subtitle="Bank accounts, mutual funds, stocks, bonds, NPS…"
               >
                 <BarList
@@ -115,6 +121,7 @@ export default function NetWorthPage() {
               {profile === "all" && (
                 <Card
                   title={<CardTitle icon={Users}>By owner</CardTitle>}
+                  collapseId="networth-by-owner"
                   subtitle={
                     unassigned ? (
                       <>
@@ -138,6 +145,7 @@ export default function NetWorthPage() {
               <Card
                 className="md:col-span-2 xl:col-span-1"
                 title={<CardTitle icon={PiggyBank}>Largest holdings</CardTitle>}
+                collapseId="networth-largest"
               >
                 <ul className="space-y-3">
                   {data.holdings.slice(0, 5).map((h) => (
@@ -161,6 +169,7 @@ export default function NetWorthPage() {
                 className="md:col-span-2 xl:col-span-3"
                 title="Holdings"
                 subtitle="Every position, valued at its latest price"
+                collapseId="networth-holdings"
                 bodyClassName="px-0 pb-0"
               >
                 <HoldingsTable holdings={data.holdings} total={total} />

@@ -27,17 +27,21 @@ function CollapsibleHeading({ id, title, subtitle }: Pick<CardProps, "title" | "
   const [open, toggle] = useCardOpen(id);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <button
-      type="button"
-      aria-expanded={open}
-      onClick={toggle}
-      className="-m-1 flex min-w-0 cursor-pointer items-start gap-1.5 rounded-lg p-1 text-left hover:bg-surface-2"
-    >
-      <Chevron className="mt-0.5 size-4 shrink-0 text-muted" />
-      <span className="min-w-0">
-        <Heading title={title} subtitle={open ? subtitle : undefined} />
-      </span>
-    </button>
+    <>
+      <h2 className="text-sm font-semibold tracking-tight">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggle}
+          className="-m-1 flex min-w-0 cursor-pointer items-start gap-1.5 rounded-lg p-1 text-left hover:bg-surface-2"
+        >
+          <Chevron className="mt-0.5 size-4 shrink-0 text-muted" />
+          <span className="min-w-0">{title}</span>
+        </button>
+      </h2>
+      {/* Outside the button: a subtitle can hold a link */}
+      {open && subtitle && <p className="mt-0.5 pl-5.5 text-xs text-muted">{subtitle}</p>}
+    </>
   );
 }
 

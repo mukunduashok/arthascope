@@ -50,6 +50,40 @@ Transactions page (filter "Uncategorised only").
   After a Gmail sync only the new transactions are looked at (rows still without a category; transfer
   detection covers the last 90 days or the sync's lookback, whichever is longer).
 
+## Suggestion pilot (offline, nothing shown or saved)
+
+Before building suggestions for what's left, `app/domain/category_suggest.py` measures how well a text-match
+baseline (no model) would do. Run it with `docker compose exec api python -m app.cli evaluate-categories`; it
+only reads, and prints counts and category names, never merchants or amounts.
+
+- **Examples:** merchants with human labels (`user`, `import`, `merchant`), each taking the majority category
+  of those transactions (ties left out). `rule` rows are not examples: rules re-derive them.
+- **Matching:** each merchant is a set of words from its key, display name and descriptions (IDF-weighted,
+  cosine). The 5 most similar labelled merchants vote with their similarity, **one vote per merchant** however
+  many transactions it has. No suggestion if the best match is below the threshold or the winning category has
+  under 60% of the votes.
+- **Evaluation:** each labelled merchant is held out in turn and predicted from the others (never a random
+  split of its repeated payments). Precision = correct / suggested; coverage = suggested / labelled merchants.
+  "Rows covered" is the share of today's uncategorised rows (not transfers, deleted or excluded) that would
+  get a suggestion; those have no answer, so they give no precision.
+
+First run (December 2026, 524 labelled merchants, 1,195 uncategorised rows):
+
+| Min similarity | Coverage | Precision | Uncategorised rows covered |
+|---|---|---|---|
+| 0.2 | 35% | 75% | 28% |
+| 0.4 | 22% | 80% | 16% |
+| 0.6 | 16% | 87% | 12% |
+
+Matching money in and money out separately was tried and dropped: precision fell 2–4 points at every
+threshold (refunds labelled with the merchant's expense category are the examples for credits). Common
+mistakes are neighbouring expense categories (Transportation ↔ Food & Dining) and income matched to a
+merchant you pay.
+
+**Decision pending:** at 0.6, about 1 in 8 suggestions would be wrong and 12% of the backlog covered. Next is
+comparing local embeddings on the same evaluation; build the review UI only if one of them saves real work.
+
 ## Next
 
-- AI suggestions for what's left (one transaction per call, accepted only into `ai`, shown for review).
+- A review UI for suggestions (separate from the ledger; accepting one uses `this` unless you choose
+  `future` / `all`), if the pilot above justifies it.

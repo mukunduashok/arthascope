@@ -19,6 +19,8 @@ import { label } from "@/lib/labels";
 import { useProfile } from "@/lib/profile";
 import { useFormat } from "@/lib/useFormat";
 import { CustomizeAccounts } from "./CustomizeAccounts";
+import { DueSoon } from "./DueSoon";
+import { LastMonthInsight } from "./LastMonthInsight";
 import { groupAccounts } from "./model";
 
 const LATEST = 10;
@@ -202,6 +204,16 @@ export default function OverviewPage() {
           }
         >
           {() => <Summary customizing={customizing} onCloseCustomize={() => setCustomizing(false)} />}
+        </Collapsible>
+        <Collapsible title="Due in the next 30 days" subtitle="Your regular payments and income" defaultOpen>
+          {() => <DueSoon />}
+        </Collapsible>
+        <Collapsible
+          title="Last month"
+          subtitle="Against the three months before; counts like Spending"
+          defaultOpen
+        >
+          {() => <LastMonthInsight />}
         </Collapsible>
         <Collapsible title="Transactions" subtitle={`Latest ${LATEST}`}>
           {() => <LatestTransactions />}

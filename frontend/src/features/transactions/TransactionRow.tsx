@@ -1,9 +1,11 @@
-import { Ban, Pencil, StickyNote, Trash2 } from "lucide-react";
+import { Ban, Pencil, Repeat, StickyNote, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Schemas } from "@/api/client";
 import { useDeleteTransaction, useSetExcluded } from "@/api/queries/transactions";
 import { Money } from "@/components/ui/Money";
+import { formFrom } from "@/features/spending/model";
+import { RecurringForm } from "@/features/spending/RecurringForm";
 import { cn } from "@/lib/cn";
 import { label } from "@/lib/labels";
 import { CategorySelect } from "./CategorySelect";
@@ -18,12 +20,13 @@ type Props = {
 export function TransactionRow({ txn: t, groups }: Props) {
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [repeating, setRepeating] = useState(false);
   const remove = useDeleteTransaction();
   const setExcluded = useSetExcluded();
   const notCounted = Number(t.amount) < 0 ? "Not an expense" : "Not income";
   const title = t.merchant ?? t.description;
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-surface-2/40 xl:grid-cols-[minmax(0,1fr)_12rem_13rem_7rem]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-surface-2/40 xl:grid-cols-[minmax(0,1fr)_11rem_19rem_7rem]">
       <div className="min-w-0">
         {renaming ? (
           <MerchantNameEditor id={t.id} current={title} onDone={() => setRenaming(false)} />
@@ -76,7 +79,23 @@ export function TransactionRow({ txn: t, groups }: Props) {
         </button>
         <button
           type="button"
-          onClick={() => setEditing((open) => !open)}
+          onClick={() => {
+            setRepeating((open) => !open);
+            setEditing(false);
+          }}
+          className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-surface-2"
+          aria-label={`Add ${title} as a regular payment`}
+          aria-expanded={repeating}
+          title="Add as a regular payment"
+        >
+          <Repeat className="size-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setEditing((open) => !open);
+            setRepeating(false);
+          }}
           className={cn(
             "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-surface-2",
             t.notes ? "text-accent" : "text-muted",
@@ -106,6 +125,20 @@ export function TransactionRow({ txn: t, groups }: Props) {
         </button>
       </div>
       <Money value={t.amount} paise className="text-right text-sm font-medium" />
+      {repeating && (
+        <div className="order-last col-span-2 xl:col-span-4">
+          <RecurringForm
+            initial={formFrom({
+              name: title,
+              amount: t.amount,
+              frequency: "monthly",
+              due_on: t.occurred_on,
+              category_id: groups.flatMap(([, cs]) => cs).find((c) => c.name === t.category)?.id,
+            })}
+            onDone={() => setRepeating(false)}
+          />
+        </div>
+      )}
       {editing ? (
         <div className="order-last col-span-2 xl:col-span-4">
           <NoteEditor id={t.id} notes={t.notes} onDone={() => setEditing(false)} />

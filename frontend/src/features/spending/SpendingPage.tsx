@@ -23,6 +23,7 @@ import { currentMonth, formatMonth, monthRange, shiftMonth } from "@/lib/dates";
 import { toNumber } from "@/lib/format";
 import { label } from "@/lib/labels";
 import { useFormat } from "@/lib/useFormat";
+import { RecurringPayments } from "./RecurringPayments";
 import { TrendChart, TrendLegend } from "./TrendChart";
 
 // Transfers are split so each line means one thing; a move seen from both accounts counts once. Each line
@@ -114,6 +115,7 @@ export default function SpendingPage() {
 
               <Card
                 className="lg:col-span-3"
+                collapseId="spending-trend"
                 title="Last 12 months"
                 subtitle="Click a month to open it"
                 action={<TrendLegend />}
@@ -125,6 +127,7 @@ export default function SpendingPage() {
 
               <Card
                 className="lg:col-span-2"
+                collapseId="spending-categories"
                 title="Where it went"
                 subtitle="Click a category to see its transactions"
               >
@@ -136,14 +139,18 @@ export default function SpendingPage() {
               </Card>
 
               <div className="space-y-4">
-                <Card title="Income">
+                <Card title="Income" collapseId="spending-income">
                   {s.income_by_category.length === 0 ? (
                     <p className="text-sm text-muted">No income recorded.</p>
                   ) : (
                     <BarList items={bars(s.income_by_category)} total={toNumber(s.income)} />
                   )}
                 </Card>
-                <Card title="Not counted" subtitle="Real money, but neither income nor spending">
+                <Card
+                  title="Not counted"
+                  subtitle="Real money, but neither income nor spending"
+                  collapseId="spending-not-counted"
+                >
                   <QueryBoundary query={categories} skeleton="h-32">
                     {(all) => (
                       <dl className="space-y-2.5 text-sm">
@@ -175,6 +182,9 @@ export default function SpendingPage() {
           );
         }}
       </QueryBoundary>
+      <div className="mt-4">
+        <RecurringPayments />
+      </div>
     </>
   );
 }

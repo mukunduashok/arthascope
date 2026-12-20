@@ -939,6 +939,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recurring
+         * @description Every entry with its next due date, and the totals per month and due in the next 30 days. Entries have
+         *     no account, so they are the same for every profile.
+         */
+        get: operations["list_recurring_api_recurring_get"];
+        put?: never;
+        /** Add Recurring */
+        post: operations["add_recurring_api_recurring_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recurring/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Recurring */
+        put: operations["update_recurring_api_recurring__item_id__put"];
+        post?: never;
+        /**
+         * Delete Recurring
+         * @description For a payment that has ended.
+         */
+        delete: operations["delete_recurring_api_recurring__item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spending/summary": {
         parameters: {
             query?: never;
@@ -974,6 +1017,27 @@ export interface paths {
          *     way as the monthly summary (`owner_id`: one person's accounts only).
          */
         get: operations["spending_trend_api_spending_trend_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/spending/insight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Spending Insight
+         * @description Spending in the last completed month against the monthly average of the three before it, counted like
+         *     the monthly summary. No comparison until there is history from before those three months.
+         */
+        get: operations["spending_insight_api_spending_insight_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1297,6 +1361,17 @@ export interface components {
             /** Statement Day */
             statement_day: number | null;
             cycle: components["schemas"]["CycleOut"] | null;
+        };
+        /** CategoryChange */
+        CategoryChange: {
+            /** Category Id */
+            category_id: number | null;
+            /** Category */
+            category: string | null;
+            /** Amount */
+            amount: string;
+            /** Baseline */
+            baseline: string;
         };
         /** CategoryIn */
         CategoryIn: {
@@ -1749,6 +1824,67 @@ export interface components {
             /** Pin */
             pin: string;
         };
+        /** RecurringIn */
+        RecurringIn: {
+            /** Name */
+            name: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly" | "quarterly" | "half_yearly" | "yearly";
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Category Id */
+            category_id?: number | null;
+        };
+        /** RecurringList */
+        RecurringList: {
+            /** Entries */
+            entries: components["schemas"]["RecurringOut"][];
+            /** Monthly Out */
+            monthly_out: string;
+            /** Monthly In */
+            monthly_in: string;
+            /** Due Soon Out */
+            due_soon_out: string;
+            /** Due Soon In */
+            due_soon_in: string;
+        };
+        /** RecurringOut */
+        RecurringOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Category Id */
+            category_id: number | null;
+            /** Category */
+            category: string | null;
+            /** Amount */
+            amount: string;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "weekly" | "monthly" | "quarterly" | "half_yearly" | "yearly";
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /** Days Until */
+            days_until: number;
+            /** Per Month */
+            per_month: string;
+            /** Due Soon */
+            due_soon: string;
+        };
         /**
          * Relation
          * @enum {string}
@@ -1841,6 +1977,19 @@ export interface components {
             extra_query?: string | null;
             /** Enabled */
             enabled?: boolean | null;
+        };
+        /** SpendingInsight */
+        SpendingInsight: {
+            /** Month */
+            month: string;
+            /** Spending */
+            spending: string;
+            /** Baseline */
+            baseline: string | null;
+            /** Baseline Start */
+            baseline_start: string;
+            /** Categories */
+            categories: components["schemas"]["CategoryChange"][];
         };
         /** SpendingSummary */
         SpendingSummary: {
@@ -3392,6 +3541,123 @@ export interface operations {
             };
         };
     };
+    list_recurring_api_recurring_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringList"];
+                };
+            };
+        };
+    };
+    add_recurring_api_recurring_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_recurring_api_recurring__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_recurring_api_recurring__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     spending_summary_api_spending_summary_get: {
         parameters: {
             query: {
@@ -3443,6 +3709,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthTotals"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spending_insight_api_spending_insight_get: {
+        parameters: {
+            query?: {
+                owner_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingInsight"];
                 };
             };
             /** @description Validation Error */

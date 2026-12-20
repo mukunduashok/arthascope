@@ -111,7 +111,7 @@ erDiagram
 | `goal_link` | Which holdings fund a goal | goal_id, account_id, instrument_id (optional), share_pct |
 | `allocation_target` | Target mix (household or per goal) | goal_id (null = household), asset_class, target_pct, band_pct |
 | `budget` | Monthly limit per category | category_id, amount, starts_on, ends_on |
-| `recurring_item` | Bills, subscriptions, SIPs, EMIs, premiums, salary, FD maturity | kind, account_id, instrument_id, merchant_id, amount, frequency, interval, day_of_month, next_due_on, auto_detected, confidence, reminder_days, active |
+| `recurring_item` | Regular payments and income you entered (design 08). Used: name, category_id, amount (< 0 payment), frequency (weekly to yearly), next_due_on (any due date; the next one is computed), kind (`other`). The other columns are unused | kind, account_id, instrument_id, merchant_id, amount, frequency, interval, day_of_month, next_due_on, auto_detected, confidence, reminder_days, active |
 
 ### AI
 | Table | Purpose | Key columns |

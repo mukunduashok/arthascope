@@ -8,9 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.analytics import spending
+from app.db.enums import CategorySource
 from app.db.models import Account, CashTransaction, Category, Instrument, InvestmentTransaction, Merchant
 from app.db.session import get_session
-from app.domain import categorize
+from app.domain import categorize, category_suggest
 from app.domain.categorize import CategoryScope
 from app.main import app
 from app.parsers import fincoach
@@ -392,3 +393,46 @@ def test_a_transaction_marked_not_counted_leaves_the_reports_but_not_the_list(
         assert month.spending == Decimal(200)
         s.get_one(CashTransaction, voucher_id).exclude_from_reports = False
         assert spending.month_summary(s, date(2026, 11, 1)).spending == Decimal(10200)
+
+
+def test_suggestions_vote_once_per_merchant_and_abstain_on_split_or_weak_matches() -> None:
+    food, groceries = 10, 20
+    texts = {
+        1: {"swiggy", "food"},
+        2: {"swiggy", "instamart"},
+        6: {"swiggy", "genie"},
+        3: {"metro"},
+        4: {"metro"},
+        5: {"uber"},
+    }
+    labels = {1: food, 2: food, 6: groceries, 3: food, 4: groceries, 5: food}
+    matcher = category_suggest.Matcher(texts, labels)
+
+    suggestion = matcher.suggest({"swiggy"}, min_score=0.2)  # two Food merchants outvote one Groceries
+    assert suggestion is not None and suggestion.category_id == food
+    assert matcher.suggest({"metro"}, min_score=0.2) is None  # neighbours disagree
+    assert matcher.suggest({"zepto"}, min_score=0.2) is None  # nothing similar
+    assert matcher.suggest({"swiggy"}, min_score=0.9) is None  # too weak
+    assert matcher.suggest(texts[5], min_score=0.2, exclude=5) is None  # never its own example
+
+
+def test_evaluate_holds_out_each_labelled_merchant(session: Session, cats: dict[str, int], acct: int) -> None:
+    def labelled(cp: str, category: str, source: CategorySource = CategorySource.USER) -> None:
+        t = txn(session, acct, "-100", cp)
+        t.category_id, t.category_source = cats[category], source
+
+    labelled("Apollo Pharmacy", "Health & Fitness")
+    labelled("Apollo Pharmacy Store", "Health & Fitness", CategorySource.IMPORT)
+    labelled("Fresh Mart", "Groceries")
+    labelled("Apollo Clinic", "Groceries", CategorySource.RULE)  # not a human label
+    txn(session, acct, "-100", "Apollo Pharmacy Hsr")  # uncategorised
+    txn(session, acct, "-100", "Apollo Pharmacy Hsr").deleted_at = datetime.now(UTC)
+    categorize.link_merchants(session, session.scalars(select(CashTransaction)).all())
+    session.flush()
+
+    e = category_suggest.evaluate(session)
+
+    assert (e.labelled_merchants, e.eligible_rows, e.eligible_merchants) == (3, 1, 1)
+    # The two pharmacies suggest each other's category; Fresh Mart has nothing similar.
+    assert {(r.suggested, r.correct, r.eligible_rows_covered) for r in e.results} == {(2, 2, 1)}
+    assert e.confusions == []

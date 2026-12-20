@@ -84,3 +84,32 @@ def spending_trend(
         MonthTotals(month=m.strftime("%Y-%m"), income=inc, spending=out, net=inc - out)
         for m, (inc, out) in totals.items()
     ]
+
+
+class CategoryChange(BaseModel):
+    category_id: int | None
+    category: str | None  # null: uncategorised
+    amount: Decimal
+    baseline: Decimal  # monthly average over the baseline months; 0 when there is no comparison
+
+
+class SpendingInsight(BaseModel):
+    month: str
+    spending: Decimal
+    baseline: Decimal | None  # null: not enough history to compare
+    baseline_start: str  # first baseline month; the baseline runs up to `month`
+    categories: list[CategoryChange]  # biggest rise first
+
+
+@router.get("/insight")
+def spending_insight(session: SessionDep, owner_id: int | None = None) -> SpendingInsight:
+    """Spending in the last completed month against the monthly average of the three before it, counted like
+    the monthly summary. No comparison until there is history from before those three months."""
+    s = spending.month_insight(session, today_ist(), owner_id)
+    return SpendingInsight(
+        month=s.month.strftime("%Y-%m"),
+        spending=s.spending,
+        baseline=s.baseline,
+        baseline_start=s.baseline_start.strftime("%Y-%m"),
+        categories=[CategoryChange.model_validate(c, from_attributes=True) for c in s.categories],
+    )
