@@ -34,6 +34,30 @@ def email(subject: str, *rows: str, gmail_id: str = "m1") -> FetchedEmail:
     )
 
 
+YONO_TRANSFER = email(
+    "Transaction Successful",
+    "Thank you for using YONO SBI for",
+    "Fund Transfer",
+    "The transaction details are as follows:",
+    "Description",
+    "Details",
+    "Transaction Status",
+    "Successful",
+    "Amount",
+    "Rs.5,000.00",
+    "Transaction Number",
+    "123456789",
+    "Date of Transaction",
+    "20.11.26",
+    "Debit account",
+    "x3456",
+    "Beneficiary Name",
+    "A FRIEND",
+    "Beneficiary Account Number",
+    "x9876",
+    "Reach Us at:",
+)
+
 CASES = [
     (
         email(
@@ -237,6 +261,82 @@ CASES = [
             None,
         ),
     ),
+    (
+        email(
+            "NEFT Transaction",
+            "Thank you for banking with State Bank of India.",
+            "Your account has been credited for NEFT received as per the details given below",
+            "Credited to Your A/c:",
+            "XX3456",
+            "Amount:",
+            "INR 12,500.00",
+            "UTR No.:",
+            "HDFCN52026110712345",
+            "Date:",
+            "07/11/2026",
+            "Sent by:",
+            "ACME INDIA PVT LTD",
+            "Sender Bank IFSC:",
+            "HDFC0000001",
+        ),
+        (
+            "sbi_neft_credit",
+            "savings",
+            "3456",
+            Decimal(12500),
+            date(2026, 11, 7),
+            "ACME INDIA PVT LTD",
+            "HDFCN52026110712345",
+            "neft",
+            None,
+        ),
+    ),
+    (
+        email(
+            "NEFT Transaction",
+            "Thank you for banking with State Bank of India.",
+            "The details of the NEFT transaction originated by you are given below.",
+            "A/c Debited:",
+            "XX3456",
+            "Date:",
+            "15/10/2026",
+            "UTR No.:",
+            "SBIN426288123456",
+            "Beneficiary Name:",
+            "A FRIEND",
+            "Beneficiary A/c No.:",
+            "XX9876",
+            "Bank IFSC:",
+            "ICIC0000001",
+            "Amount Remitted:",
+            "INR 5,000.00",
+        ),
+        (
+            "sbi_neft_debit",
+            "savings",
+            "3456",
+            Decimal(-5000),
+            date(2026, 10, 15),
+            "A FRIEND",
+            "SBIN426288123456",
+            "neft",
+            None,
+        ),
+    ),
+    (
+        YONO_TRANSFER,
+        (
+            "sbi_yono_transfer",
+            "savings",
+            "3456",
+            Decimal(-5000),
+            date(2026, 11, 20),
+            "A FRIEND",
+            "123456789",
+            None,
+            None,
+        ),
+    ),
 ]
 
 
@@ -271,6 +371,8 @@ def test_a_transaction_takes_the_alerts_time_else_when_its_email_arrived() -> No
     assert at(upi, same_day) == same_day
     assert at(upi, late) is None  # another day's time would mislead
     assert at(card, same_day) == datetime(2026, 10, 18, 19, 5, 11, tzinfo=IST)  # the alert's own time wins
+    neft = next(mail for mail, expected in CASES if expected[0] == "sbi_neft_credit")  # dated 7 Nov
+    assert at(neft, datetime(2026, 11, 7, 14, 5, tzinfo=UTC)) is None  # sent hours after the credit
 
 
 @pytest.fixture
@@ -340,6 +442,9 @@ def test_unknown_transaction_layout_fails_for_review_and_others_are_ignored() ->
         "Merchant name: CRED Amount: Rs. 3605.00 Reason: The transaction amount exceeds the limit. debited"
     )
     assert bank.read_alert(email("Payment unsuccessful HDFC Bank Debit Card xx1111", failed_payment)) is None
+    failed_transfer = replace(YONO_TRANSFER, html=YONO_TRANSFER.html.replace(">Successful<", ">Failed<"))
+    with pytest.raises(bank.UnknownTemplateError):  # not recorded as a debit
+        bank.read_alert(failed_transfer)
 
 
 @pytest.mark.parametrize(
@@ -364,6 +469,14 @@ def test_unknown_transaction_layout_fails_for_review_and_others_are_ignored() ->
         (
             "Rs.60.00 spent on your Add-on SBI Credit Card XX9988 at JUICE on 12-11-26 via UPI (Ref No. 531600000001). Trxn. not done by you?",
             ("sbi_card", Decimal(-60), "JUICE", None),
+        ),
+        (
+            "Your account has been credited for NEFT received as per the details given below Credited to Your A/c XX3456 Amount Rs. 1,250.50 UTR No HDFCN52026110712345 Date 07/11/2026 Sent by ACME LTD Sender Bank IFSC HDFC0000001",
+            ("sbi_neft_credit", Decimal("1250.50"), "ACME LTD", None),
+        ),
+        (
+            "Thank you for using YONO SBI for Fund Transfer Transaction Status Successful Amount INR 5000 Transaction Number 123456789 Date of Transaction 20.11.2026 Debit account XXXXXXX3456 Beneficiary Name Beneficiary Account Number x9876",
+            ("sbi_yono_transfer", Decimal(-5000), None, None),
         ),
     ],
 )
@@ -681,3 +794,34 @@ def test_an_alert_sent_to_two_mailboxes_is_stored_once(session: Session, cipher:
     session.flush()
     deliver(2, "b2", received + timedelta(seconds=1))  # a deleted transaction does not come back
     assert session.scalar(select(func.count()).select_from(CashTransaction)) == 2
+
+
+def test_an_sbi_transfer_announced_in_two_emails_is_stored_once(session: Session, ctx: ParseContext) -> None:
+    alert = email(
+        "CBSSBI ALERT",
+        "Your A/C XXXXX123456 Debited INR 5,000.00 on 20/11/26 -Transferred to Ms. A FRIEND. Avl Balance INR 97,000.00-SBI",
+    )
+    first = YONO_TRANSFER.received_at
+
+    def read(mail: FetchedEmail, gmail_id: str, at: datetime) -> None:
+        assert bank.parse(_dated(mail, gmail_id, at), replace(ctx, source_ref=f"1:{gmail_id}")) is True
+        session.flush()
+
+    read(YONO_TRANSFER, "yono1", first)
+    read(alert, "alert1", first + timedelta(seconds=40))  # the account alert about the same transfer
+    later = first + timedelta(
+        hours=3
+    )  # the same amount again is another transfer; this time the alert is read first
+    read(alert, "alert2", later + timedelta(seconds=40))
+    read(YONO_TRANSFER, "yono2", later)
+    read(alert, "alert3", later + timedelta(minutes=2))  # and once more within minutes: stored, like alert2
+
+    assert session.scalars(select(CashTransaction.source_ref).order_by(CashTransaction.id)).all() == [
+        "1:yono1",
+        "1:alert2",
+        "1:alert3",
+    ]
+    assert session.scalar(select(func.count()).select_from(Account)) == 1
+    assert (
+        session.scalar(select(func.count()).select_from(BalanceSnapshot)) == 3
+    )  # every alert's balance is kept

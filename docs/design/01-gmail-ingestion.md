@@ -64,7 +64,7 @@ Stored in `email_source`, editable on the Data page. Defaults (from the financia
 
 | Source | Senders (editable) | Extra filter | Attachments | Parser |
 |---|---|---|---|---|
-| `bank_alerts` | `alerts@hdfcbank.bank.in`, `cbsalerts.sbi@alerts.sbi.bank.in`, `*@hdfcbank.net`, `*@sbicard.com`, `*@icici.bank.in`, `*@axisbank.com`, `*@kotak.com`, `*@yesbank.in`, `*@pnbindia.in`, `*@bankofbaroda.com`, `*@cityunionbank.org` | `debited OR credited OR …` | No | `bank_alert` |
+| `bank_alerts` | `alerts@hdfcbank.bank.in`, `*@alerts.sbi.bank.in`, `*@hdfcbank.net`, `*@sbicard.com`, `*@icici.bank.in`, `*@axisbank.com`, `*@kotak.com`, `*@yesbank.in`, `*@pnbindia.in`, `*@bankofbaroda.com`, `*@cityunionbank.org` | `debited OR credited OR …` | No | `bank_alert` |
 | `wint_wealth` | `*@wintwealth.com` | – | No | `wint` |
 | `amazon_pay` | `no-reply@amazonpay.in` | – | No | `amazon_pay` |
 | `cdsl_cas` | `*@cdslstatement.com` | `has:attachment filename:pdf` | PDF | `cas` |

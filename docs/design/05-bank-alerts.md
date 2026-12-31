@@ -1,6 +1,6 @@
 # Design 05 — Bank and card alerts
 
-Status: **v1 — implemented (parser version 10)**
+Status: **v1 — implemented (parser version 11)**
 
 ## Approach: rules first, review the rest
 
@@ -36,11 +36,21 @@ result accepted only if the amount appears in the email; your corrections go to 
 | `hdfc_netbanking_debit` | Rs. 25,000.00 has been debited from your Account number XX4321 for Credit Card Payment … (date = email date) |
 | `hdfc_debit_card_atm` | … Debit Card ending 1111 for ATM withdrawal for Rs 2000.00 in … on 01-11-2026 … |
 | `sbi_account` / `sbi_account_transfer` | Your A/C XXXXX123456 has credit for … of Rs … on 07/10/26. Avl Bal … / … Debited INR … -Transferred to … |
+| `sbi_neft_credit` | Your account has been credited for NEFT received … Credited to Your A/c: XX3456 Amount: INR … UTR No.: … Date: 07/11/2026 Sent by: … Sender Bank IFSC: … |
+| `sbi_neft_debit` | The details of the NEFT transaction originated by you … A/c Debited: XX3456 Date: 15/10/2026 UTR No.: … Beneficiary Name: … Amount Remitted: INR … |
+| `sbi_yono_transfer` | Thank you for using YONO SBI for Fund Transfer … Transaction Status Successful Amount Rs.… Transaction Number … Date of Transaction 20.11.26 Debit account x3456 Beneficiary Name … |
 | `sbi_card` | Rs.45.00 spent on your (Add-on) SBI Credit Card ending 9988 at … on 12-11-26 via UPI (Ref No. …) |
 | `sbi_account_closure` | Your A/C X…1234 Credited. INR … on 07/10/26 on account of … - SBI |
 | `sbi_card_reversal` | Rs.45.00 has been credited to your credit card ending with 9988 as reversal of UPI trxn dated 12-11-26 at … (UPI Ref No …) |
 | `cub_account` | Savings No XXXXXXXX12 debited with INR 2000.00 towards … on 01-OCT-2026.Avl Bal … |
 | `icici_account` | Your ICICI Bank Account XX123 has been credited with INR 512 on 30-Sep-26. Info: … |
+
+State Bank of India sends transactions from several addresses of one domain, so the source lists
+`*@alerts.sbi.bank.in` (migration 0016 replaced the single address in the default list): account alerts from
+`cbsalerts.sbi@`, NEFT credits and debits from `neftinfo.itps@`, YONO transfers from `yonobysbi@`. The NEFT and
+YONO emails are a table of labels and values; the page text is joined into one line, so a template reads them
+as `Label: value Label: value …`. Holds, limit changes, KYC notices and e-statements from the same domain
+state no transaction and are ignored.
 
 ## Amazon Pay balance (`parsers/amazon_pay.py`, source `amazon_pay`)
 
@@ -94,16 +104,27 @@ page to read older mails.
   add-on holder, each copy with its own message id) is stored once: it is skipped when another mailbox's email
   received within 5 minutes already produced the same account, date, amount and counterparty. A transaction you
   deleted counts, so the other copy does not bring it back.
+- SBI can announce one transfer in **two emails**, about a minute apart: YONO's, which has a
+  reference, and the account alert ("Debited INR … -Transferred to …"), which has none. Not every transfer gets
+  both, so both are read and the second is not stored: an SBI alert is skipped when a transaction of the same
+  account, date and amount is stored with a time within 5 minutes of this email's arrival and is of the other
+  kind (with a reference when this one has none, and the reverse). Two equal transfers made within minutes are
+  both kept, from whichever kind was read first. The balance in the account alert is recorded either way. An
+  alert without a time (below: it arrived after its day, or is a NEFT desk email) is always stored, and a
+  deleted transaction counts.
 - HDFC announces the same NACH debit twice: "… is deducted from your account … and added to ACH D- …" (not
   read: it has no reference to match the second alert with, so reading both would record the debit twice) and
   "… has been debited … towards … with UMRN …" (`hdfc_account`, which records it).
-- **Time** (`occurred_at`): the time written in the alert when it has one (7 of the 30 templates: HDFC credit,
+- **Time** (`occurred_at`): the time written in the alert when it has one (7 of the 32 templates: HDFC credit,
   debit and prepaid card, ATM and cash-deposit alerts). Otherwise the moment the email arrived (`parsers/base.py`
   `arrival_time`; alerts are sent within moments of the transaction), but only when that was on the
   transaction's day in India: an alert for the 19th that arrives at 00:15 on the 20th gets no time, because
-  00:15 would be wrong. Amazon Pay emails state no time and follow the same rule. Migration 0015 filled the
+  00:15 would be wrong. SBI's NEFT desk emails get no time at all (`sent_late` on the template): they go out
+  hours after the transfer, some of them the next day, so their arrival says nothing about it. Amazon Pay
+  emails state no time and follow the same rule as the alerts. Migration 0015 filled the
   transactions already stored from `processed_email.received_at`, without reading any email again; uploaded
-  files have no arrival time. The time is for display and for ordering a day's rows; nothing else reads it.
+  files have no arrival time. The time is for display and for ordering a day's rows; the only other reader is
+  the SBI two-emails rule above.
 - Balances in alerts → `balance_snapshot` (used for net worth).
 
 ## Done elsewhere

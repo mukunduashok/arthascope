@@ -185,3 +185,37 @@ def test_stored_transactions_get_the_time_their_email_arrived(
     finally:
         eng.dispose()
         get_settings.cache_clear()
+
+
+def test_the_default_sbi_sender_becomes_the_whole_domain(
+    empty_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARTHASCOPE_DATABASE_URL", empty_db_url)
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    eng = create_engine(empty_db_url)
+    one, every = "cbsalerts.sbi@alerts.sbi.bank.in", "*@alerts.sbi.bank.in"
+
+    def sbi_senders() -> list[str]:
+        with eng.connect() as conn:
+            senders = conn.scalar(text("SELECT senders FROM email_source WHERE name = 'bank_alerts'"))
+        return [s for s in senders if s.endswith("@alerts.sbi.bank.in")]
+
+    try:
+        command.upgrade(cfg, "0015")
+        assert sbi_senders() == [one]
+        command.upgrade(cfg, "head")
+        assert sbi_senders() == [every]
+        command.downgrade(cfg, "0015")
+        with eng.begin() as conn:  # a sender list edited on the Data page is left alone
+            conn.execute(
+                text("UPDATE email_source SET senders = array_remove(senders, :s) WHERE name = :name"),
+                {"s": one, "name": "bank_alerts"},
+            )
+        command.upgrade(cfg, "head")
+        assert sbi_senders() == []
+    finally:
+        eng.dispose()
+        get_settings.cache_clear()
