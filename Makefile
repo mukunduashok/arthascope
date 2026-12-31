@@ -130,10 +130,13 @@ compose-check: ## Check docker-compose.yml is valid, with and without the dev ov
 
 audit: audit-backend audit-frontend ## Scan the locked runtime dependencies for known vulnerabilities
 
+# GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath divide by -1 crash): no patched Pillow exists yet. Pillow is only a
+# pdfplumber dependency and ImageMath is never used here. Remove the ignore once Pillow > 13.0.0 is released.
 audit-backend: ## pip-audit on the locked backend runtime dependencies
 	@file=$$(mktemp); trap 'rm -f "$$file"' EXIT; \
 	$(BACKEND) export --frozen --no-dev --no-hashes --no-emit-project -o "$$file" && \
-	uvx pip-audit -r "$$file" --disable-pip --no-deps
+	uvx pip-audit -r "$$file" --disable-pip --no-deps \
+		--ignore-vuln GHSA-rr9w-vmjp-9cg9
 
 audit-frontend: ## npm audit on the frontend runtime dependencies
 	$(FRONTEND) audit --omit=dev
