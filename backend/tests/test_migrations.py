@@ -122,3 +122,66 @@ def test_dropped_bank_alerts_are_read_again(empty_db_url: str, monkeypatch: pyte
     finally:
         eng.dispose()
         get_settings.cache_clear()
+
+
+def test_stored_transactions_get_the_time_their_email_arrived(
+    empty_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ARTHASCOPE_DATABASE_URL", empty_db_url)
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    cfg = Config("alembic.ini")
+    eng = create_engine(empty_db_url)
+    # (gmail id, transaction's source, its time already stored, when the email arrived)
+    cases = [
+        ("same-day", "gmail", None, "2026-11-13 14:05:00+05:30"),
+        ("next-day", "gmail", None, "2026-11-14 00:10:00+05:30"),  # 18:40 UTC on the 13th
+        ("has-time", "gmail", "2026-11-13 09:00:00+05:30", "2026-11-13 14:05:00+05:30"),
+        ("a-file", "file", None, "2026-11-13 14:05:00+05:30"),
+    ]
+    try:
+        command.upgrade(cfg, "0014")
+        with eng.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO gmail_account (email, refresh_token_enc, status)"
+                    " VALUES ('a@x.com', 'x', 'active')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO account (kind, name, currency, details) VALUES ('savings', 'A', 'INR', '{}')"
+                )
+            )
+            for gmail_id, source, stored, arrived in cases:
+                conn.execute(
+                    text(
+                        "INSERT INTO cash_transaction (account_id, occurred_on, occurred_at, amount,"
+                        " currency, description, source, source_ref, exclude_from_reports, locked)"
+                        " SELECT id, '2026-11-13', CAST(:stored AS timestamptz), -1, 'INR', :g, :source,"
+                        " :ref, false, false FROM account"
+                    ),
+                    {"g": gmail_id, "source": source, "stored": stored, "ref": f"1:{gmail_id}"},
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO processed_email (account_id, gmail_id, source, received_at, status)"
+                        " SELECT id, :g, 'bank_alerts', CAST(:arrived AS timestamptz), 'parsed'"
+                        " FROM gmail_account"
+                    ),
+                    {"g": gmail_id, "arrived": arrived},
+                )
+        command.upgrade(cfg, "head")
+        with eng.connect() as conn:
+            conn.execute(text("SET TIME ZONE 'Asia/Kolkata'"))
+            times = {
+                name: time
+                for name, time in conn.execute(
+                    text("SELECT description, to_char(occurred_at, 'HH24:MI') FROM cash_transaction")
+                )
+            }
+        assert times == {"same-day": "14:05", "next-day": None, "has-time": "09:00", "a-file": None}
+    finally:
+        eng.dispose()
+        get_settings.cache_clear()

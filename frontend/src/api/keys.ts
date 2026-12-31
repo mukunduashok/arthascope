@@ -7,6 +7,8 @@ export type TransactionFilters = {
   owner_id?: number;
   since?: string;
   until?: string;
+  tag_id?: number;
+  untagged?: boolean;
   q?: string;
   limit?: number;
 };
@@ -31,6 +33,8 @@ export const keys = {
   categories: ["categories"] as const,
   cards: ["cards"] as const,
   categoriesOf: (owner?: number) => ["categories", owner ?? "all"] as const,
+  tags: ["tags"] as const,
+  tagsOf: (owner?: number) => ["tags", owner ?? "all"] as const,
   accounts: ["accounts"] as const,
   gmail: ["gmail"] as const,
   gmailStatus: ["gmail", "status"] as const,

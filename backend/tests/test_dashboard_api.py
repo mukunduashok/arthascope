@@ -1,16 +1,19 @@
+import io
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+import pdfplumber
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.analytics import recurring
+from app.analytics import export, recurring
 from app.analytics.cards import cycle_bounds
 from app.analytics.spending import month_start
 from app.core.time import IST
@@ -588,3 +591,172 @@ def test_card_cycles_total_each_cycle_and_need_a_statement_day(
     assert [found[0][k] for k in ("spent", "credits", "outstanding")] == ["250.00", "30.00", "220.00"]
     assert (found[0]["transactions"], found[1]["spent"]) == (3, "100.00")
     assert current["cycle"] == found[0]
+
+
+def test_tag_names_are_cleaned_and_unique_whatever_the_case(api: TestClient) -> None:
+    made = api.post("/api/tags", json={"name": "  #Trip Munnar "})
+    assert (made.status_code, made.json()["name"]) == (201, "Trip-Munnar")
+    trip = made.json()["id"]
+    online = api.post("/api/tags", json={"name": "online"}).json()["id"]
+
+    assert api.post("/api/tags", json={"name": "#trip-munnar"}).status_code == 409
+    assert api.post("/api/tags", json={"name": " # "}).status_code == 422
+    assert api.post("/api/tags", json={"name": "x" * 51}).status_code == 422
+    assert api.patch(f"/api/tags/{online}", json={"name": "TRIP-MUNNAR"}).status_code == 409
+    assert api.patch(f"/api/tags/{online}", json={"name": "Online"}).json()["name"] == "Online"  # its own
+    assert api.patch("/api/tags/9999", json={"name": "x"}).status_code == 404
+    assert [t["name"] for t in api.get("/api/tags").json()] == ["Online", "Trip-Munnar"]
+    assert api.delete(f"/api/tags/{trip}").status_code == 204
+    assert api.delete(f"/api/tags/{trip}").status_code == 404
+
+
+def test_a_renamed_tag_shows_on_its_transactions_and_a_deleted_one_leaves_them(
+    api: TestClient, session: Session
+) -> None:
+    ids = make_world(session)
+    me = Person(name="Me", relation="self")
+    session.add(me)
+    session.flush()
+    session.get_one(Account, ids["hdfc"]).owner_id = me.id
+    cab = cash(session, ids["hdfc"], "-400", 1, "Cab").id
+    hotel = cash(session, ids["sbi"], "-9000", 2, "Hotel").id
+    gone = cash(session, ids["sbi"], "-10", 3, "Deleted later").id
+    session.commit()
+    trip, online = (api.post("/api/tags", json={"name": n}).json()["id"] for n in ("trip", "online"))
+
+    def tags_of(description: str) -> list[str]:
+        rows = api.get("/api/transactions").json()
+        return [t["name"] for t in next(r for r in rows if r["description"] == description)["tags"]]
+
+    def counts(**params: int) -> dict[str, int]:
+        return {t["name"]: t["transactions"] for t in api.get("/api/tags", params=params).json()}
+
+    chosen = api.put(f"/api/transactions/{cab}/tags", json={"tag_ids": [trip, online]}).json()
+    assert [t["name"] for t in chosen] == ["online", "trip"]  # by name
+    api.put(f"/api/transactions/{hotel}/tags", json={"tag_ids": [trip]})
+    api.put(f"/api/transactions/{gone}/tags", json={"tag_ids": [trip]})
+    api.delete(f"/api/transactions/{gone}")
+    assert counts() == {"online": 1, "trip": 2}  # the deleted transaction is not counted
+    assert counts(owner_id=me.id) == {"online": 1, "trip": 1}
+
+    api.patch(f"/api/tags/{trip}", json={"name": "munnar-2026"})
+    assert (tags_of("Cab"), tags_of("Hotel")) == (["munnar-2026", "online"], ["munnar-2026"])
+    api.put(f"/api/transactions/{cab}/tags", json={"tag_ids": [trip]})  # replaces: online is off
+    assert tags_of("Cab") == ["munnar-2026"]
+
+    api.delete(f"/api/tags/{trip}")
+    assert (tags_of("Cab"), tags_of("Hotel")) == ([], [])
+    assert len(api.get("/api/transactions").json()) == 2  # the transactions stay
+    assert api.put(f"/api/transactions/{cab}/tags", json={"tag_ids": [trip]}).status_code == 422  # unknown
+    assert api.put(f"/api/transactions/{cab}/tags", json={"tag_ids": [online] * 11}).status_code == 422
+    assert api.put("/api/transactions/9999/tags", json={"tag_ids": []}).status_code == 404
+
+
+def test_transactions_are_filtered_searched_and_totalled_by_tag(api: TestClient, session: Session) -> None:
+    ids = make_world(session)
+    cab = cash(session, ids["hdfc"], "-400", 1, "Cab").id
+    hotel = cash(session, ids["hdfc"], "-9000", 2, "Hotel").id
+    cash(session, ids["hdfc"], "-20", 3, "Tea")
+    session.commit()
+    trip, online = (api.post("/api/tags", json={"name": n}).json()["id"] for n in ("trip-munnar", "online"))
+    api.put(f"/api/transactions/{cab}/tags", json={"tag_ids": [trip, online]})
+    api.put(f"/api/transactions/{hotel}/tags", json={"tag_ids": [trip]})
+
+    def found(**params: str | int) -> list[str]:
+        return [t["description"] for t in api.get("/api/transactions", params=params).json()]
+
+    assert found(tag_id=trip) == ["Hotel", "Cab"]
+    assert found(tag_id=online) == ["Cab"]
+    assert found(untagged=True) == ["Tea"]
+    assert found(q="munnar") == found(q="#MUNNAR") == ["Hotel", "Cab"]  # tag names are searched
+    assert found(q="#munnar hotel") == ["Hotel"]
+    totals = api.get("/api/transactions/summary", params={"tag_id": trip}).json()
+    assert (totals["transactions"], Decimal(totals["money_out"])) == (2, Decimal(9400))
+
+
+def test_transactions_carry_their_time_and_a_day_is_ordered_by_it(api: TestClient, session: Session) -> None:
+    ids = make_world(session)
+    for name, hour in [("Morning", 9), ("No time", None), ("Evening", 19)]:
+        t = cash(session, ids["hdfc"], "-10", 5, name)
+        t.occurred_at = datetime(2026, 11, 5, hour, 30, tzinfo=IST) if hour is not None else None
+    cash(session, ids["hdfc"], "-10", 6, "Next day")
+    session.commit()
+
+    rows = api.get("/api/transactions").json()
+
+    assert [t["description"] for t in rows] == ["Next day", "Evening", "Morning", "No time"]
+    assert rows[3]["occurred_at"] is None
+    assert datetime.fromisoformat(rows[1]["occurred_at"]) == datetime(2026, 11, 5, 19, 30, tzinfo=IST)
+
+
+def test_export_holds_every_matching_transaction_under_its_filters_and_totals(
+    api: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = make_world(session)
+    session.get_one(Account, ids["hdfc"]).nickname = "Salary \u2022\u20222201"
+    formula = cash(session, ids["hdfc"], "-150000.50", 2, "=HYPERLINK(1)", category=ids["Groceries"])
+    formula.occurred_at = datetime(2026, 11, 2, 9, 5, tzinfo=IST)
+    formula.notes = "for \u0b85\u0bae\u0bcd\u0bae\u0bbe"
+    cash(session, ids["hdfc"], "1000", 3, "Salary", category=ids["Income"])
+    cash(session, ids["sbi"], "-70", 4, "Other account")
+    cash(session, ids["hdfc"], "-5", 1, "Before the period")
+    session.commit()
+    trip = api.post("/api/tags", json={"name": "trip"}).json()["id"]
+    api.put(f"/api/transactions/{formula.id}/tags", json={"tag_ids": [trip]})
+    filters: dict[str, str | int] = {"account_id": ids["hdfc"], "since": "2026-11-02", "until": "2026-11-30"}
+
+    xlsx = api.get("/api/transactions/export", params={"format": "xlsx", **filters})
+    assert xlsx.status_code == 200
+    assert xlsx.headers["content-disposition"] == (
+        'attachment; filename="arthascope-transactions-2026-11-02-to-2026-11-30.xlsx"'
+    )
+    sheet = load_workbook(io.BytesIO(xlsx.content)).worksheets[0]
+    cells = list(sheet.iter_rows())
+    values = [[c.value for c in row] for row in cells]
+    assert values[1][:2] == ["Period", "2 Nov 2026 to 30 Nov 2026"]
+    assert values[2][:2] == ["Account", "Salary \u2022\u20222201"]
+    assert [row[:2] for row in values[3:7]] == [
+        ["Transactions", 2],
+        ["Money in", 1000],
+        ["Money out", 150000.5],
+        ["Net", -149000.5],
+    ]
+    assert tuple(values[8]) == export.COLUMNS
+    assert values[9:] == [  # newest first; only the account and the period asked for
+        [datetime(2026, 11, 3), None, "Salary \u2022\u20222201", "Salary", "Income", None, None, None, 1000],
+        [
+            datetime(2026, 11, 2),
+            "09:05",
+            "Salary \u2022\u20222201",
+            "=HYPERLINK(1)",
+            "Groceries",
+            "#trip",
+            None,
+            "for \u0b85\u0bae\u0bcd\u0bae\u0bbe",
+            -150000.5,
+        ],
+    ]
+    assert cells[10][3].data_type == "s"  # text from an email is never a formula
+
+    pdf = api.get("/api/transactions/export", params={"format": "pdf", **filters})
+    assert pdf.headers["content-type"] == "application/pdf"
+    with pdfplumber.open(io.BytesIO(pdf.content)) as doc:
+        text = "\n".join(page.extract_text() for page in doc.pages)
+    for expected in (
+        "Period: 2 Nov 2026 to 30 Nov 2026",
+        "Transactions: 2 Money in: 1,000.00 Money out: 1,50,000.50 Net: -1,49,000.50",
+        "Salary **2201",  # the built-in font has no bullet
+        "=HYPERLINK(1)",
+        "#trip",
+        "-1,50,000.50",
+        "Page 1 of 1",
+    ):
+        assert expected in text
+    assert "Other account" not in text and "Before the period" not in text
+
+    everything = api.get("/api/transactions/export", params={"format": "pdf"})
+    assert "arthascope-transactions-all.pdf" in everything.headers["content-disposition"]
+    monkeypatch.setitem(export.MAX_ROWS, export.Format.PDF, 3)
+    refused = api.get("/api/transactions/export", params={"format": "pdf"})
+    assert refused.status_code == 422 and "4 transactions match" in refused.json()["detail"]
+    assert api.get("/api/transactions/export", params={"format": "csv"}).status_code == 422

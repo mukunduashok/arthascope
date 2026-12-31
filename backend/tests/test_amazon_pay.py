@@ -165,3 +165,6 @@ def test_parse_stores_once_on_a_wallet_account_with_its_balance(session: Session
     account = session.scalars(select(Account)).one()
     assert (account.kind, account.name) == ("wallet", "Amazon Pay Balance")
     assert session.scalar(select(BalanceSnapshot.balance)) == Decimal("3117.56")
+    # The email's arrival is the time of the payment made that day (13 Dec), not of the one from 19 Nov.
+    times = session.scalars(select(CashTransaction.occurred_at).order_by(CashTransaction.amount)).all()
+    assert times == [None, VOUCHER_PAYMENT.received_at]

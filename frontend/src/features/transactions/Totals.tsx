@@ -4,14 +4,20 @@ import { Amount, Money } from "@/components/ui/Money";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useFormat } from "@/lib/useFormat";
 
-type Props = { summary: UseQueryResult<Schemas["TransactionSummary"]>; filtered: boolean };
+type Props = {
+  summary: UseQueryResult<Schemas["TransactionSummary"]>;
+  /** The period the totals cover, e.g. "Last 30 days". */
+  period: string;
+  /** Nothing narrows the list (all time, no other filter): point to the filters. */
+  everything: boolean;
+};
 
 /**
- * Money in, out and net of everything the filters match. With no filter that is all history, so it says
- * so; transfers, investments and transactions you marked as not counted are inside the totals (they aren't
- * spending or income) and are called out separately, so the figures can be read without double counting.
+ * Money in, out and net of everything the filters match, under the period they cover. Transfers,
+ * investments and transactions you marked as not counted are inside the totals (they aren't spending or
+ * income) and are called out separately, so the figures can be read without double counting.
  */
-export function Totals({ summary, filtered }: Props) {
+export function Totals({ summary, period, everything }: Props) {
   const { money } = useFormat();
   if (summary.isError) return null;
   const s = summary.data;
@@ -23,8 +29,11 @@ export function Totals({ summary, filtered }: Props) {
         <>
           <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-2 text-sm">
             <div>
-              <dt className="text-xs text-muted">{filtered ? "Matching" : "All time"}</dt>
-              <dd className="num font-semibold">{s.transactions.toLocaleString("en-IN")} transactions</dd>
+              <dt className="text-xs text-muted">{period}</dt>
+              <dd className="num font-semibold">
+                {s.transactions.toLocaleString("en-IN")}{" "}
+                {s.transactions === 1 ? "transaction" : "transactions"}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-muted">Money in</dt>
@@ -49,7 +58,7 @@ export function Totals({ summary, filtered }: Props) {
             <p className="mt-1.5 text-xs text-muted">
               Includes {money(s.moved)} of transfers, investments and transactions marked as not an expense or
               not income.
-              {!filtered && " Pick a date range or category to see spending only."}
+              {everything && " Pick a period or category to see spending only."}
             </p>
           )}
         </>

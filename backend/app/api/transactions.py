@@ -1,17 +1,19 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.analytics import export
 from app.analytics import transactions as listing
 from app.api.deps import SessionDep, get_or_404
+from app.api.tags import TagRef
 from app.db.enums import CategoryKind, CategorySource, PaymentMethod
 from app.db.models import Account, CashTransaction, Category
-from app.domain import categorize, transactions, transfers
+from app.domain import categorize, tags, transactions, transfers
 
 router = APIRouter(prefix="/api", tags=["transactions"])
 
@@ -26,6 +28,8 @@ class CategoryOut(BaseModel):
 class TransactionOut(BaseModel):
     id: int
     occurred_on: date
+    # The time in the bank's alert, else when its email arrived (only if on that day); null when unknown.
+    occurred_at: datetime | None
     amount: Decimal
     description: str
     account_id: int
@@ -35,6 +39,7 @@ class TransactionOut(BaseModel):
     category_source: CategorySource | None
     payment_method: PaymentMethod | None
     notes: str | None
+    tags: list[TagRef]  # by name
     excluded: bool  # you marked it "not an expense" / "not income": reports leave it out
 
 
@@ -45,6 +50,8 @@ class TransactionFilter(BaseModel):
     owner_id: int | None = None
     since: date | None = None
     until: date | None = None
+    tag_id: int | None = None
+    untagged: bool = False
     q: str | None = Field(default=None, max_length=100, description="Words to find; all must match")
 
 
@@ -69,6 +76,10 @@ class NotesIn(BaseModel):
 
 class ExcludedIn(BaseModel):
     excluded: bool
+
+
+class TagsIn(BaseModel):
+    tag_ids: list[int] = Field(max_length=tags.MAX_PER_TRANSACTION)
 
 
 class MerchantNameIn(BaseModel):
@@ -122,6 +133,7 @@ def list_transactions(
         TransactionOut(
             id=r.txn.id,
             occurred_on=r.txn.occurred_on,
+            occurred_at=r.txn.occurred_at,
             amount=r.txn.amount,
             description=r.txn.description,
             account_id=r.account.id,
@@ -131,6 +143,7 @@ def list_transactions(
             category_source=r.txn.category_source,
             payment_method=r.txn.payment_method,
             notes=r.txn.notes,
+            tags=[TagRef(id=tag.id, name=tag.name) for tag in r.tags],
             excluded=r.txn.exclude_from_reports,
         )
         for r in rows
@@ -145,6 +158,50 @@ def summarise_transactions(
     s = listing.summarise(session, listing.Filter(**filters.model_dump()))
     return TransactionSummary(
         transactions=s.transactions, money_in=s.money_in, money_out=s.money_out, net=s.net, moved=s.moved
+    )
+
+
+_EXPORT_TYPES = {
+    export.Format.XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    export.Format.PDF: "application/pdf",
+}
+
+
+def _export_name(filters: TransactionFilter, fmt: export.Format) -> str:
+    """arthascope-transactions-2026-12-02-to-2026-12-31.xlsx; "all" when no dates are set."""
+    days = [d.isoformat() if d else "" for d in (filters.since, filters.until)]
+    period = {
+        (True, True): "{0}-to-{1}",
+        (True, False): "from-{0}",
+        (False, True): "until-{1}",
+        (False, False): "all",
+    }[bool(filters.since), bool(filters.until)].format(*days)
+    return f"arthascope-transactions-{period}.{fmt}"
+
+
+@router.get(
+    "/transactions/export",
+    response_class=Response,
+    responses={200: {"content": {media: {} for media in _EXPORT_TYPES.values()}}},
+)
+def export_transactions(
+    session: SessionDep, filters: Annotated[TransactionFilter, Query()], format: export.Format
+) -> Response:
+    """Every transaction the filters match (not one page), as an Excel workbook or a PDF, with the filters
+    and totals on top. Too many for the format (PDF 2,000, Excel 50,000) is refused (422), never cut short."""
+    try:
+        content = export.build(session, listing.Filter(**filters.model_dump()), format)
+    except export.TooManyRowsError as e:
+        other = " or export to Excel" if format is export.Format.PDF else ""
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"{e.found:,} transactions match and a {format.upper()} file holds at most {e.limit:,}: "
+            f"narrow the filters{other}",
+        ) from None
+    return Response(
+        content,
+        media_type=_EXPORT_TYPES[format],
+        headers={"Content-Disposition": f'attachment; filename="{_export_name(filters, format)}"'},
     )
 
 
@@ -181,6 +238,18 @@ def set_notes(txn_id: int, body: NotesIn, session: SessionDep) -> NotesIn:
     txn.notes = body.notes
     session.commit()
     return NotesIn(notes=txn.notes)
+
+
+@router.put("/transactions/{txn_id}/tags")
+def set_tags(txn_id: int, body: TagsIn, session: SessionDep) -> list[TagRef]:
+    """Replace a transaction's tags (an empty list removes them all). Re-reading the email keeps them."""
+    txn = _live_transaction(session, txn_id)
+    try:
+        chosen = tags.set_tags(session, txn, body.tag_ids)
+    except tags.UnknownTagError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown tag") from None
+    session.commit()
+    return [TagRef(id=tag.id, name=tag.name) for tag in chosen]
 
 
 @router.put("/transactions/{txn_id}/merchant")

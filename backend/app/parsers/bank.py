@@ -26,7 +26,7 @@ from app.db.models import (
 )
 from app.domain import accounts, resolve
 from app.ingest.message import FetchedEmail
-from app.parsers.base import ParseContext, source_of
+from app.parsers.base import ParseContext, arrival_time, source_of
 from app.parsers.text import lines
 
 VERSION = "10"  # 2-5: SBI, balances, IMPS, UPI credits, CDM, ATM. 6-7: older (2024-25) HDFC layouts. 8: "added to" credits
@@ -400,7 +400,7 @@ class Alert:
     account_suffix: str
     amount: Decimal  # signed: < 0 money left the account
     on: date
-    at: datetime | None
+    at: datetime | None  # the time in the alert, else when the email arrived (if on that day)
     counterparty: str | None
     vpa: str | None
     reference: str | None
@@ -463,7 +463,7 @@ def _alert(template: Template, m: re.Match[str], received_at: datetime) -> Alert
         account_suffix=(g("acct") or "")[-4:],
         amount=amount if credit else -amount,
         on=on,
-        at=_time(on, g("time")),
+        at=_time(on, g("time")) or arrival_time(on, received_at),
         counterparty=counterparty,
         vpa=g("vpa"),
         reference=g("ref"),

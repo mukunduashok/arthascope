@@ -14,6 +14,18 @@ export function formatDate(iso: string): string {
   return dayFormat.format(parseDay(iso));
 }
 
+const timeFormat = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+
+/** "2026-11-05T14:00:00+00:00" → "7:30 pm": the time of day in India, whatever the browser's zone. */
+export function formatTime(iso: string): string {
+  return timeFormat.format(new Date(iso));
+}
+
 /** "2026-11" → "November 2026" (or "Nov 26" when short). */
 export function formatMonth(month: string, short = false): string {
   return (short ? shortMonthFormat : monthFormat).format(parseDay(`${month}-01`));

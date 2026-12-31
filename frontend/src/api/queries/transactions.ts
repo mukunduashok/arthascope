@@ -9,6 +9,7 @@ import { useOwnerId } from "@/lib/profile";
 import { api, type Schemas, unwrap } from "../client";
 import { invalidate, keys, type TransactionFilters } from "../keys";
 import { applyCategory, restoreCategories } from "./categoryCache";
+import { tagDependents } from "./tags";
 
 const PAGE_SIZE = 50;
 
@@ -34,6 +35,21 @@ export function useTransactionSummary(filters: TransactionFilters) {
     queryKey: keys.transactionSummary(scoped),
     queryFn: () => unwrap(api.GET("/api/transactions/summary", { params: { query: scoped } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The file of everything the filters match (not only the pages loaded), for the selected profile. */
+export function useExportTransactions() {
+  const owner = useOwnerId();
+  return useMutation({
+    mutationFn: async ({ filters, format }: { filters: TransactionFilters; format: Schemas["Format"] }) => {
+      const request = api.GET("/api/transactions/export", {
+        params: { query: { ...filters, owner_id: owner, format } },
+        parseAs: "blob",
+      });
+      const file = await unwrap(request);
+      return { file, disposition: (await request).response.headers.get("Content-Disposition") };
+    },
   });
 }
 
@@ -111,6 +127,21 @@ export function useSetNotes() {
   });
 }
 
+/** Tags can be filtered and searched for, and each tag counts its transactions. */
+export function useSetTags() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, tagIds }: { id: number; tagIds: number[] }) =>
+      unwrap(
+        api.PUT("/api/transactions/{txn_id}/tags", {
+          params: { path: { txn_id: id } },
+          body: { tag_ids: tagIds },
+        }),
+      ),
+    onSuccess: () => invalidate(client, tagDependents),
+  });
+}
+
 /** The name is the merchant's, so it also changes the other transactions of that merchant, and search. */
 export function useRenameMerchant() {
   const client = useQueryClient();
@@ -129,7 +160,7 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (id: number) =>
       unwrap(api.DELETE("/api/transactions/{txn_id}", { params: { path: { txn_id: id } } })),
-    onSuccess: () => invalidate(client, [...categoryDependents, keys.cards]),
+    onSuccess: () => invalidate(client, [...categoryDependents, keys.cards, keys.tags]),
   });
 }
 

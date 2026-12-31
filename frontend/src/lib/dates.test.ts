@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { currentMonth, daysAgo, formatDate, formatRelative, monthRange, shiftMonth } from "./dates";
+import {
+  currentMonth,
+  daysAgo,
+  formatDate,
+  formatRelative,
+  formatTime,
+  monthRange,
+  shiftMonth,
+} from "./dates";
 
 describe("dates", () => {
   it("never shifts API dates across time zones", () => {
@@ -22,6 +30,11 @@ describe("dates", () => {
 
   it("gives the full month range, including leap years", () => {
     expect(monthRange("2028-02")).toEqual({ since: "2028-02-01", until: "2028-02-29" });
+  });
+
+  it("shows a time of day in India, whatever the browser's zone", () => {
+    expect(formatTime("2026-11-05T14:00:00+00:00")).toBe("7:30 pm");
+    expect(formatTime("2026-11-05T09:05:00+05:30")).toBe("9:05 am");
   });
 
   it("describes how long ago", () => {

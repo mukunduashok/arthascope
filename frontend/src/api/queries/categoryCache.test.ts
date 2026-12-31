@@ -6,6 +6,7 @@ import { applyCategory, restoreCategories, type TransactionPages, withCategory }
 const txn = (id: number, category: string | null): Schemas["TransactionOut"] => ({
   id,
   occurred_on: "2026-11-01",
+  occurred_at: null,
   amount: "-10.00",
   description: `txn ${id}`,
   account_id: 1,
@@ -15,6 +16,7 @@ const txn = (id: number, category: string | null): Schemas["TransactionOut"] => 
   category_source: "rule",
   payment_method: null,
   notes: null,
+  tags: [],
   excluded: false,
 });
 
