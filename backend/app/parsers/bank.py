@@ -29,9 +29,10 @@ from app.ingest.message import FetchedEmail
 from app.parsers.base import ParseContext, arrival_time, source_of
 from app.parsers.text import lines
 
-VERSION = "10"  # 2-5: SBI, balances, IMPS, UPI credits, CDM, ATM. 6-7: older (2024-25) HDFC layouts. 8: "added to" credits
+VERSION = "11"  # 2-5: SBI, balances, IMPS, UPI credits, CDM, ATM. 6-7: older (2024-25) HDFC layouts. 8: "added to" credits
 # 9: RuPay "Paid to", SBI Card reversals, SBI TD closure, more 2025 HDFC layouts
 # 10: reused references (NACH UMRN, reversals) no longer drop alerts; an alert sent to two mailboxes is stored once
+# 11: SBI NEFT desk (no time: sent late) and YONO transfer emails; a transfer SBI announces twice is stored once
 
 HDFC, SBI, SBI_CARD, ICICI, CUB = (
     "HDFC BANK",
@@ -58,6 +59,8 @@ class Template:
     credit: bool | None = None  # fixed direction; None = from the "dir" group
     # Debit-card alerts give the card number, not the account: use the bank's only savings account.
     debit_card: bool = False
+    # The email goes out hours after the transaction, so when it arrived is not the transaction's time.
+    sent_late: bool = False
 
 
 def _template(
@@ -70,10 +73,19 @@ def _template(
     method: PaymentMethod | None = None,
     credit: bool | None = None,
     debit_card: bool = False,
+    sent_late: bool = False,
 ) -> Template:
     """A bank alert template, its pattern compiled case-insensitively."""
     return Template(
-        name, bank, kind, re.compile(pattern, re.I), fmts, method=method, credit=credit, debit_card=debit_card
+        name,
+        bank,
+        kind,
+        re.compile(pattern, re.I),
+        fmts,
+        method=method,
+        credit=credit,
+        debit_card=debit_card,
+        sent_late=sent_late,
     )
 
 
@@ -340,6 +352,41 @@ TEMPLATES = [
         method=PaymentMethod.UPI,
         credit=True,
     ),
+    # SBI's NEFT desk (neftinfo.itps@) and YONO (yonobysbi@) send a table of labels and values. The gap
+    # before the first label is bounded, so a long body is not scanned again from every "YONO SBI".
+    _template(
+        "sbi_neft_credit",
+        SBI,
+        AccountKind.SAVINGS,
+        rf"credited for NEFT\b.{{0,300}}?Credited to Your A/c:? X*(?P<acct>\d{{4,}}) Amount:? (?:INR|Rs\.?) ?{_AMT}"
+        r" UTR No\.?:? (?P<ref>\S+) Date:? (?P<date>\d{2}/\d{2}/\d{4}) Sent by:?(?: (?P<cp>.+?))? Sender Bank",
+        ("%d/%m/%Y",),
+        method=PaymentMethod.NEFT,
+        credit=True,
+        sent_late=True,
+    ),
+    _template(
+        "sbi_neft_debit",
+        SBI,
+        AccountKind.SAVINGS,
+        r"NEFT transaction originated by you\b.{0,300}?A/c Debited:? X*(?P<acct>\d{4,}) Date:? (?P<date>\d{2}/\d{2}/\d{4})"
+        r" UTR No\.?:? (?P<ref>\S+) Beneficiary Name:?(?: (?P<cp>.+?))? Beneficiary A/c No\.?:? \S+"
+        rf" Bank IFSC:? \S+ Amount Remitted:? (?:INR|Rs\.?) ?{_AMT}",
+        ("%d/%m/%Y",),
+        method=PaymentMethod.NEFT,
+        credit=False,
+        sent_late=True,
+    ),
+    _template(
+        "sbi_yono_transfer",
+        SBI,
+        AccountKind.SAVINGS,
+        rf"YONO SBI\b.{{0,300}}?Transaction Status:? Successful Amount:? (?:Rs\.?|INR) ?{_AMT}"
+        r" Transaction Number:? (?P<ref>\w+) Date of Transaction:? (?P<date>\d{2}\.\d{2}\.(?:\d{4}|\d{2}))"
+        r" Debit account:? [Xx*]*(?P<acct>\d{4,}) Beneficiary Name:?(?: (?P<cp>.+?))? Beneficiary Account Number",
+        ("%d.%m.%y", "%d.%m.%Y"),
+        credit=False,
+    ),
     _template(
         "cub_account",
         CUB,
@@ -463,7 +510,7 @@ def _alert(template: Template, m: re.Match[str], received_at: datetime) -> Alert
         account_suffix=(g("acct") or "")[-4:],
         amount=amount if credit else -amount,
         on=on,
-        at=_time(on, g("time")) or arrival_time(on, received_at),
+        at=_time(on, g("time")) or (None if template.sent_late else arrival_time(on, received_at)),
         counterparty=counterparty,
         vpa=g("vpa"),
         reference=g("ref"),
@@ -567,7 +614,8 @@ def _debit_card_account(ctx: ParseContext, bank_name: str, card_suffix: str) -> 
     return _account(ctx, bank_name, AccountKind.SAVINGS, f"card-{card_suffix}")
 
 
-# One alert sent to two mailboxes (e.g. a card's holder and add-on holder) arrives within seconds.
+# One alert sent to two mailboxes (e.g. a card's holder and add-on holder) arrives within seconds, and so
+# do two emails about one transaction.
 _SAME_ALERT_WINDOW = timedelta(minutes=5)
 
 
@@ -599,13 +647,40 @@ def _sent_to_another_mailbox(ctx: ParseContext, account_id: int, alert: Alert, r
     return other is not None
 
 
+def _announced_in_another_email(session: Session, account_id: int, alert: Alert) -> bool:
+    """SBI can announce one transfer in two emails about a minute apart: YONO's, which has a reference, and
+    the account alert, which has none. The one read second is not stored (two equal transfers made within
+    minutes still give two transactions, both from the kind read first). The stored time is when the email
+    arrived; an alert without one (it arrived after its day, or is a NEFT desk email) is always stored.
+    Deleted transactions count."""
+    if alert.bank != SBI or alert.at is None:
+        return False
+    other = session.scalar(
+        select(CashTransaction.id)
+        .where(
+            CashTransaction.account_id == account_id,
+            CashTransaction.occurred_on == alert.on,
+            CashTransaction.amount == alert.amount,
+            CashTransaction.reference.is_(None)
+            if alert.reference
+            else CashTransaction.reference.is_not(None),
+            CashTransaction.occurred_at.between(alert.at - _SAME_ALERT_WINDOW, alert.at + _SAME_ALERT_WINDOW),
+        )
+        .limit(1)
+    )
+    return other is not None
+
+
 def _store(ctx: ParseContext, email: FetchedEmail, alert: Alert) -> None:
     s: Session = ctx.session
     if alert.debit_card:
         account_id = _debit_card_account(ctx, alert.bank, alert.account_suffix)
     else:
         account_id = _account(ctx, alert.bank, alert.account_kind, alert.account_suffix)
-    if not _sent_to_another_mailbox(ctx, account_id, alert, email.received_at):
+    if not (
+        _sent_to_another_mailbox(ctx, account_id, alert, email.received_at)
+        or _announced_in_another_email(s, account_id, alert)
+    ):
         _store_transaction(ctx, account_id, alert)
     if alert.balance is not None:
         s.execute(
