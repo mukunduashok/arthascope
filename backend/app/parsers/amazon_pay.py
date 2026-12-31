@@ -19,7 +19,7 @@ from app.db.models import BalanceSnapshot, CashTransaction
 from app.domain import accounts, resolve
 from app.ingest.message import FetchedEmail
 from app.parsers.bank import UnknownTemplateError
-from app.parsers.base import ParseContext, source_of
+from app.parsers.base import ParseContext, arrival_time, source_of
 from app.parsers.text import lines, number
 
 VERSION = "2"  # 2: payments to merchants and their refunds (these can duplicate a bank alert)
@@ -167,6 +167,7 @@ def parse(email: FetchedEmail, ctx: ParseContext) -> bool:
         .values(
             account_id=account_id,
             occurred_on=entry.on,
+            occurred_at=arrival_time(entry.on, email.received_at),
             amount=entry.amount,
             description=entry.description,
             raw_description=entry.sentence,

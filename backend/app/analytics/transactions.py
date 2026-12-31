@@ -5,11 +5,11 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import Select, case, func, or_, select
+from sqlalchemy import ColumnElement, Select, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.enums import CategoryKind
-from app.db.models import Account, CashTransaction, Category, Merchant
+from app.db.models import Account, CashTransaction, CashTransactionTag, Category, Merchant, Tag
 
 _MOVED_KINDS = (CategoryKind.TRANSFER, CategoryKind.INVESTMENT)
 
@@ -22,6 +22,8 @@ class Filter:
     owner_id: int | None = None
     since: date | None = None
     until: date | None = None
+    tag_id: int | None = None
+    untagged: bool = False
     q: str | None = None  # words to find; all must match
 
 
@@ -31,6 +33,7 @@ class Row:
     account: Account
     merchant: str | None
     category: str | None
+    tags: list[Tag]  # by name
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +57,16 @@ def _as_amount(word: str) -> Decimal | None:
     return number if number.is_finite() else None
 
 
+def _tagged(*conditions: ColumnElement[bool]) -> ColumnElement[bool]:
+    """Whether the transaction of the enclosing query carries a tag (one meeting the conditions)."""
+    return (
+        select(Tag.id)
+        .join(CashTransactionTag, CashTransactionTag.tag_id == Tag.id)
+        .where(CashTransactionTag.cash_transaction_id == CashTransaction.id, *conditions)
+        .exists()
+    )
+
+
 def _matching(query: Select[Any], f: Filter) -> Select[Any]:
     """Restrict a query over transactions joined with Account, Merchant and Category to the filter."""
     query = query.where(CashTransaction.deleted_at.is_(None))
@@ -69,6 +82,10 @@ def _matching(query: Select[Any], f: Filter) -> Select[Any]:
         query = query.where(CashTransaction.occurred_on >= f.since)
     if f.until:
         query = query.where(CashTransaction.occurred_on <= f.until)
+    if f.tag_id is not None:
+        query = query.where(_tagged(Tag.id == f.tag_id))
+    if f.untagged:
+        query = query.where(~_tagged())
     for word in (f.q or "").split():
         matches = [
             column.icontains(word, autoescape=True)
@@ -81,6 +98,8 @@ def _matching(query: Select[Any], f: Filter) -> Select[Any]:
                 Category.name,
             )
         ]
+        if tag_word := word.lstrip("#"):  # "#munnar" finds the tag as well as "munnar" does
+            matches.append(_tagged(Tag.name.icontains(tag_word, autoescape=True)))
         if (number := _as_amount(word)) is not None:
             matches.append(func.abs(CashTransaction.amount) == number)
         query = query.where(or_(*matches))
@@ -95,15 +114,27 @@ _JOINED = (
 )
 
 
-def search(session: Session, f: Filter, *, limit: int, offset: int) -> list[Row]:
-    """The matching transactions, newest first."""
+def search(session: Session, f: Filter, *, limit: int, offset: int = 0) -> list[Row]:
+    """The matching transactions, newest first; within a day by time, those without one last."""
     query = _matching(_JOINED.add_columns(Account, Merchant.display_name, Category.name), f)
-    rows = session.execute(
-        query.order_by(CashTransaction.occurred_on.desc(), CashTransaction.id.desc())
+    found = session.execute(
+        query.order_by(
+            CashTransaction.occurred_on.desc(),
+            CashTransaction.occurred_at.desc().nulls_last(),
+            CashTransaction.id.desc(),
+        )
         .limit(limit)
         .offset(offset)
-    )
-    return [Row(txn, account, merchant, category) for txn, account, merchant, category in rows]
+    ).all()
+    tags: dict[int, list[Tag]] = {txn.id: [] for txn, *_ in found}
+    for txn_id, tag in session.execute(
+        select(CashTransactionTag.cash_transaction_id, Tag)
+        .join(Tag, Tag.id == CashTransactionTag.tag_id)
+        .where(CashTransactionTag.cash_transaction_id.in_(tags))
+        .order_by(func.lower(Tag.name))
+    ):
+        tags[txn_id].append(tag)
+    return [Row(txn, account, merchant, category, tags[txn.id]) for txn, account, merchant, category in found]
 
 
 def summarise(session: Session, f: Filter) -> Summary:

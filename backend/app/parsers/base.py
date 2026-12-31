@@ -2,16 +2,24 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
 from app.core.crypto import Cipher
+from app.core.time import IST
 from app.db.base import source_of as source_of
 from app.ingest.message import FetchedEmail
 
 
 class PasswordRequiredError(Exception):
     """No stored password opens the PDF; the user must add one."""
+
+
+def arrival_time(on: date, received_at: datetime) -> datetime | None:
+    """The time to show for a transaction whose email states none: when the email arrived (alerts are sent
+    within moments), but only if that was on the transaction's day in India; otherwise it would mislead."""
+    return received_at if received_at.astimezone(IST).date() == on else None
 
 
 @dataclass(frozen=True, slots=True)

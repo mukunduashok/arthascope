@@ -15,6 +15,7 @@ import { Imports } from "./Imports";
 import { Passwords } from "./Passwords";
 import { Security } from "./Security";
 import { SourcesTable } from "./SourcesTable";
+import { Tags } from "./Tags";
 
 // After starting a sync, ask the server about it this long even if it hasn't reported running yet.
 const START_GRACE_MS = 10_000;
@@ -87,6 +88,9 @@ export default function DataPage() {
             </div>
             <div className="lg:col-span-2">
               <Accounts />
+            </div>
+            <div className="lg:col-span-2">
+              <Tags />
             </div>
             <div className="lg:col-span-2">
               <Imports sources={sources} />

@@ -16,6 +16,7 @@ from app.api import (
     overview,
     recurring,
     reports,
+    tags,
     transactions,
 )
 from app.api.deps import SessionDep, require_login
@@ -63,6 +64,7 @@ def create_app(settings: Settings) -> FastAPI:
         overview.router,
         recurring.router,
         reports.router,
+        tags.router,
         transactions.router,
     ):
         app.include_router(router, dependencies=[Depends(require_login)])

@@ -2,6 +2,7 @@ import { Inbox } from "lucide-react";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { useAccounts } from "@/api/queries/accounts";
+import { useTags } from "@/api/queries/tags";
 import { useCategories, useTransactionSummary, useTransactions } from "@/api/queries/transactions";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -12,12 +13,19 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { formatDate } from "@/lib/dates";
 import { sumDecimals } from "@/lib/decimal";
 import { useOwnerId } from "@/lib/profile";
+import { ExportMenu } from "./ExportMenu";
 import { Filters } from "./Filters";
-import { byDay, type FilterValues, groupByKind, isFiltered, toApiFilters } from "./model";
+import {
+  byDay,
+  FILTER_KEYS,
+  type FilterValues,
+  groupByKind,
+  isEverything,
+  periodLabel,
+  toApiFilters,
+} from "./model";
 import { Totals } from "./Totals";
 import { TransactionRow } from "./TransactionRow";
-
-const FILTER_KEYS = ["category", "account", "since", "until", "q"] as const;
 
 export default function TransactionsPage() {
   const [params, setParams] = useSearchParams();
@@ -32,6 +40,7 @@ export default function TransactionsPage() {
   };
 
   const categories = useCategories();
+  const tags = useTags();
   const accounts = useAccounts();
   const owner = useOwnerId();
   const profileAccounts = useMemo(
@@ -48,7 +57,7 @@ export default function TransactionsPage() {
     <>
       <PageHeader
         title="Transactions"
-        subtitle="Change a category, add a note or delete a transaction; it's saved straight away"
+        subtitle="Change a category, or tag, note and more from a transaction's ⋯ menu; it's saved straight away"
       />
 
       <Card bodyClassName="p-0">
@@ -59,10 +68,12 @@ export default function TransactionsPage() {
             onClear={() => setParams({}, { replace: true })}
             categories={categories.data ?? []}
             accounts={profileAccounts}
+            tags={tags.data ?? []}
+            actions={<ExportMenu filters={apiFilters} />}
           />
         </div>
 
-        <Totals summary={summary} filtered={isFiltered(values)} />
+        <Totals summary={summary} period={periodLabel(values)} everything={isEverything(values)} />
 
         {txns.isError ? (
           <ErrorState error={txns.error} onRetry={() => txns.refetch()} />
@@ -75,7 +86,7 @@ export default function TransactionsPage() {
           </div>
         ) : rows.length === 0 ? (
           <EmptyState icon={<Inbox className="size-5" />} title="No transactions match">
-            Try a wider date range, other words, or clear the filters.
+            Try a longer period, other words, or clear the filters.
           </EmptyState>
         ) : (
           <>

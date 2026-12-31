@@ -258,6 +258,21 @@ def test_each_template(mail: FetchedEmail, expected: tuple[object, ...]) -> None
     assert got == expected
 
 
+def test_a_transaction_takes_the_alerts_time_else_when_its_email_arrived() -> None:
+    upi, card = CASES[0][0], CASES[1][0]  # the UPI alert (19 Nov) states no time; the card alert does
+    same_day = datetime(2026, 11, 19, 14, 5, tzinfo=UTC)  # 19:35 on the 19th in India
+    late = datetime(2026, 11, 19, 18, 45, tzinfo=UTC)  # 00:15 on the 20th in India
+
+    def at(mail: FetchedEmail, received_at: datetime) -> datetime | None:
+        alert = bank.read_alert(replace(mail, received_at=received_at))
+        assert alert is not None
+        return alert.at
+
+    assert at(upi, same_day) == same_day
+    assert at(upi, late) is None  # another day's time would mislead
+    assert at(card, same_day) == datetime(2026, 10, 18, 19, 5, 11, tzinfo=IST)  # the alert's own time wins
+
+
 @pytest.fixture
 def ctx(session: Session, cipher: Cipher) -> ParseContext:
     return ParseContext(session=session, passwords=[], source_ref="1:m1", cipher=cipher, mailbox_id=1)

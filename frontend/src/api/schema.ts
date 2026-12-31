@@ -1070,6 +1070,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tags
+         * @description Every tag by name with its transaction count (of one person's accounts when `owner_id` is given).
+         */
+        get: operations["list_tags_api_tags_get"];
+        put?: never;
+        /**
+         * Create Tag
+         * @description A new tag. A leading "#" is dropped and spaces become hyphens; a name that differs from an existing
+         *     tag's only in case is refused (409).
+         */
+        post: operations["create_tag_api_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Tag
+         * @description Delete a tag and take it off every transaction (the transactions stay).
+         */
+        delete: operations["delete_tag_api_tags__tag_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename Tag
+         * @description Rename a tag: every transaction carrying it shows the new name. Another tag's name is refused (409).
+         */
+        patch: operations["rename_tag_api_tags__tag_id__patch"];
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -1119,6 +1168,27 @@ export interface paths {
          * @description Money in, money out and net of everything the filters match (all history when there are none).
          */
         get: operations["summarise_transactions_api_transactions_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Transactions
+         * @description Every transaction the filters match (not one page), as an Excel workbook or a PDF, with the filters
+         *     and totals on top. Too many for the format (PDF 2,000, Excel 50,000) is refused (422), never cut short.
+         */
+        get: operations["export_transactions_api_transactions_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1183,6 +1253,26 @@ export interface paths {
          * @description Your note on a transaction; empty or null removes it. Re-reading the email never overwrites it.
          */
         put: operations["set_notes_api_transactions__txn_id__notes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/{txn_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Tags
+         * @description Replace a transaction's tags (an empty list removes them all). Re-reading the email keeps them.
+         */
+        put: operations["set_tags_api_transactions__txn_id__tags_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1528,6 +1618,11 @@ export interface components {
         };
         /** @enum {string} */
         FileKind: "stocks_orders" | "stocks_holdings" | "mf_orders" | "mf_holdings";
+        /**
+         * Format
+         * @enum {string}
+         */
+        Format: "xlsx" | "pdf";
         /**
          * GmailAccountStatus
          * @enum {string}
@@ -2052,6 +2147,32 @@ export interface components {
             /** Syncing */
             syncing: boolean;
         };
+        /** TagIn */
+        TagIn: {
+            /** Name */
+            name: string;
+        };
+        /** TagOut */
+        TagOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Transactions */
+            transactions: number;
+        };
+        /** TagRef */
+        TagRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** TagsIn */
+        TagsIn: {
+            /** Tag Ids */
+            tag_ids: number[];
+        };
         /** TransactionOut */
         TransactionOut: {
             /** Id */
@@ -2061,6 +2182,8 @@ export interface components {
              * Format: date
              */
             occurred_on: string;
+            /** Occurred At */
+            occurred_at: string | null;
             /** Amount */
             amount: string;
             /** Description */
@@ -2077,6 +2200,8 @@ export interface components {
             payment_method: components["schemas"]["PaymentMethod"] | null;
             /** Notes */
             notes: string | null;
+            /** Tags */
+            tags: components["schemas"]["TagRef"][];
             /** Excluded */
             excluded: boolean;
         };
@@ -3847,6 +3972,134 @@ export interface operations {
             };
         };
     };
+    list_tags_api_tags_get: {
+        parameters: {
+            query?: {
+                owner_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tag_api_tags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tag_api_tags__tag_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_tag_api_tags__tag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRef"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_categories_api_categories_get: {
         parameters: {
             query?: {
@@ -3887,6 +4140,8 @@ export interface operations {
                 owner_id?: number | null;
                 since?: string | null;
                 until?: string | null;
+                tag_id?: number | null;
+                untagged?: boolean;
                 /** @description Words to find; all must match */
                 q?: string | null;
                 limit?: number;
@@ -3927,6 +4182,8 @@ export interface operations {
                 owner_id?: number | null;
                 since?: string | null;
                 until?: string | null;
+                tag_id?: number | null;
+                untagged?: boolean;
                 /** @description Words to find; all must match */
                 q?: string | null;
             };
@@ -3943,6 +4200,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_transactions_api_transactions_export_get: {
+        parameters: {
+            query: {
+                uncategorised?: boolean;
+                category_id?: number | null;
+                account_id?: number | null;
+                owner_id?: number | null;
+                since?: string | null;
+                until?: string | null;
+                tag_id?: number | null;
+                untagged?: boolean;
+                /** @description Words to find; all must match */
+                q?: string | null;
+                format: components["schemas"]["Format"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    "application/pdf": unknown;
                 };
             };
             /** @description Validation Error */
@@ -4042,6 +4341,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotesIn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_tags_api_transactions__txn_id__tags_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                txn_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagRef"][];
                 };
             };
             /** @description Validation Error */

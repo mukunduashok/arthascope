@@ -73,7 +73,7 @@ page to read older mails.
 
 ## Storage
 
-- `cash_transaction` per alert: signed amount, date (+ time if given), counterparty, VPA, method
+- `cash_transaction` per alert: signed amount, date, time (below), counterparty, VPA, method
   (UPI / card / NEFT / IMPS / NACH / ATM / cash / netbanking), reference, balance after, the matched
   sentence (`raw_description`).
 - Account = bank + kind (savings / credit card / wallet) + last 4 digits. Debit-card alerts carry the card
@@ -97,6 +97,13 @@ page to read older mails.
 - HDFC announces the same NACH debit twice: "… is deducted from your account … and added to ACH D- …" (not
   read: it has no reference to match the second alert with, so reading both would record the debit twice) and
   "… has been debited … towards … with UMRN …" (`hdfc_account`, which records it).
+- **Time** (`occurred_at`): the time written in the alert when it has one (7 of the 30 templates: HDFC credit,
+  debit and prepaid card, ATM and cash-deposit alerts). Otherwise the moment the email arrived (`parsers/base.py`
+  `arrival_time`; alerts are sent within moments of the transaction), but only when that was on the
+  transaction's day in India: an alert for the 19th that arrives at 00:15 on the 20th gets no time, because
+  00:15 would be wrong. Amazon Pay emails state no time and follow the same rule. Migration 0015 filled the
+  transactions already stored from `processed_email.received_at`, without reading any email again; uploaded
+  files have no arrival time. The time is for display and for ordering a day's rows; nothing else reads it.
 - Balances in alerts → `balance_snapshot` (used for net worth).
 
 ## Done elsewhere
